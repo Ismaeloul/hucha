@@ -368,7 +368,8 @@ def test_zona_horaria_avisa_cuando_el_servidor_va_en_utc(client, monkeypatch):
     from app import zona
     monkeypatch.delenv("HUCHA_TZ", raising=False)
     monkeypatch.delenv("TZ", raising=False)
-    assert zona.problem() == ""                                  # el ordenador del dueño: la hora del sistema
+    if time.timezone or time.altzone:                            # un ordenador con zona propia (no el de CI, en UTC)
+        assert zona.problem() == ""
     # un contenedor sin zona: UTC
     monkeypatch.setattr(zona, "_windows", lambda: False)
     monkeypatch.setattr(zona, "_offset_local", lambda moment: timedelta(0))
