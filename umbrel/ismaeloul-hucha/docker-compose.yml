@@ -21,7 +21,7 @@ services:
       PROXY_AUTH_ADD: "false"
 
   web:
-    image: ghcr.io/ismaeloul/hucha:0.1.0
+    image: ghcr.io/ismaeloul/hucha-umbrel:0.1.0
     container_name: ismaeloul-hucha_web_1
     restart: unless-stopped
     init: true

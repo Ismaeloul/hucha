@@ -24,17 +24,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Construir
-        run: docker build -t ghcr.io/ismaeloul/hucha:${GITHUB_REF_NAME#v} .
+        run: docker build -t ghcr.io/ismaeloul/hucha-umbrel:${GITHUB_REF_NAME#v} .
       - name: La imagen no lleva datos ni claves
         run: |
-          malos=$(docker run --rm --user 0 --entrypoint sh ghcr.io/ismaeloul/hucha:${GITHUB_REF_NAME#v} -c \
+          malos=$(docker run --rm --user 0 --entrypoint sh ghcr.io/ismaeloul/hucha-umbrel:${GITHUB_REF_NAME#v} -c \
             "find /srv /data /tmp /root /home \( -name '*.db' -o -name '*.db-*' -o -name '*.pem' -o -name 'swile-sesion.json*' -o -name 'codigo-inicial.txt' -o -name '.env' -o -name '.git' -o -name 'tests' \) 2>/dev/null || true")
           if [ -n "$malos" ]; then echo "$malos"; exit 1; fi
       - name: Arranca y responde
         run: |
-          docker run -d --name prueba -e HUCHA_OFFLINE=1 -p 8000:8000 ghcr.io/ismaeloul/hucha:${GITHUB_REF_NAME#v}
+          docker run -d --name prueba -e HUCHA_OFFLINE=1 -p 8000:8000 ghcr.io/ismaeloul/hucha-umbrel:${GITHUB_REF_NAME#v}
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8000/entrar && break; sleep 2; done
           curl -fsS -o /dev/null http://127.0.0.1:8000/entrar
           docker logs prueba | tail -20
       - name: Publicar
-        run: docker push ghcr.io/ismaeloul/hucha:${GITHUB_REF_NAME#v}
+        run: docker push ghcr.io/ismaeloul/hucha-umbrel:${GITHUB_REF_NAME#v}
