@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, field, amount_input, primary_button, secondary_button, badge, progress_bar, hero_figure %}
+{% set tab = "ahorro" %}
+{% set title = wd.reason or "Retirada" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header(wd.reason or "Retirada", "Retirada del ahorro", back_href="/ahorro") }}
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+<section class="bg-surface-container rounded-xl p-gutter-lg border border-outline-variant flex flex-col gap-gutter-md">
+  <div class="flex items-start justify-between gap-gutter-md">
+    {{ hero_figure("Cogiste", wd.amount_cents, size="md", countup=False) }}
+    <div class="pt-gutter-xs">
+      {%- if wd.status == "reembolsado" %}{{ badge("Reembolsado", "mint") }}
+      {%- elif wd.status == "pendiente" %}{{ badge("Pendiente", "warning") }}
+      {%- elif wd.status == "parcial" %}{{ badge("Parcial", "warning") }}
+      {%- else %}{{ badge("Sin reembolso") }}{% endif %}
+    </div>
+  </div>
+
+  <dl class="flex flex-col divide-y divide-outline-variant font-body text-body-md">
+    <div class="flex items-center justify-between gap-gutter-md py-gutter-sm">
+      <dt class="text-on-surface-variant">Libreta</dt><dd class="text-on-surface truncate">{{ wd.account_name }}</dd>
+    </div>
+    <div class="flex items-center justify-between gap-gutter-md py-gutter-sm">
+      <dt class="text-on-surface-variant">Fecha</dt><dd class="text-on-surface tabular-nums">{{ wd.day|fecha_larga }}{% if wd.day.year != today.year %} de {{ wd.day.year }}{% endif %}</dd>
+    </div>
+    {%- if wd.expects_refund %}
+    <div class="flex items-center justify-between gap-gutter-md py-gutter-sm">
+      <dt class="text-on-surface-variant">Esperas recibir</dt><dd class="text-on-surface tabular-nums">{{ wd.refund_expected_cents|eur }}</dd>
+    </div>
+    <div class="flex items-center justify-between gap-gutter-md py-gutter-sm">
+      <dt class="text-on-surface-variant">Te han devuelto</dt><dd class="text-primary tabular-nums">{{ wd.refund_received_cents|eur }}</dd>
+    </div>
+    {%- if wd.pending_cents %}
+    <div class="flex items-center justify-between gap-gutter-md py-gutter-sm">
+      <dt class="text-on-surface-variant">Falta</dt><dd class="text-on-surface font-semibold tabular-nums">{{ wd.pending_cents|eur }}</dd>
+    </div>
+    {%- endif %}
+    {%- endif %}
+    <div class="flex items-center justify-between gap-gutter-md py-gutter-sm">
+      <dt class="text-on-surface-variant">Te ha costado hasta hoy</dt><dd class="text-on-surface tabular-nums">{{ wd.net_cents|eur }}</dd>
+    </div>
+  </dl>
+
+  {%- if wd.expects_refund and wd.refund_expected_cents %}
+  {{ progress_bar(wd.refund_received_cents, wd.refund_expected_cents, label="Reembolso recibido") }}
+  {%- endif %}
+  {%- if wd.status == "reembolsado" and wd.refunded_day %}
+  <p class="font-body text-label-sm text-on-surface-variant">Todo devuelto el {{ wd.refunded_day|fecha_corta }}.</p>
+  {%- endif %}
+</section>
+
+{%- if wd.status != "reembolsado" %}
+<form method="post" action="/ahorro/retirada/{{ wd.id }}/reembolso" class="bg-surface-container rounded-xl p-gutter-lg border border-outline-variant flex flex-col gap-gutter-md">
+  <div class="flex flex-col gap-gutter-xs">
+    <h2 class="font-body text-title-md text-on-surface">{{ "Registrar reembolso" if wd.expects_refund else "¿Al final te devuelven algo?" }}</h2>
+    <p class="font-body text-label-sm text-on-surface-variant">Se suma a lo que ya te han devuelto y entra en Boursobank.</p>
+  </div>
+  {{ amount_input("amount", refund.amount, label="Te han devuelto") }}
+  {{ field("Fecha", "date", refund.date, type="date", attrs='min="2000-01-01" max="2100-12-31"') }}
+  {{ primary_button("Apuntar reembolso", icon="south_west") }}
+</form>
+{%- endif %}
+
+<div class="grid grid-cols-2 gap-gutter-sm">
+  {{ secondary_button("Editar", icon="edit", sheet="/ahorro/retirada/" ~ wd.id ~ "/editar") }}
+  <form method="post" action="/ahorro/retirada/{{ wd.id }}/eliminar"
+        data-confirm="¿Eliminar «{{ wd.reason or 'Retirada' }}»?"
+        data-confirm-text="Se deshace el traspaso de la libreta{% if wd.refund_received_cents %} y los reembolsos apuntados{% endif %}. El gasto en sí no se toca."
+        data-confirm-action="Eliminar">
+    {{ secondary_button("Eliminar", icon="delete", type="submit", danger=True) }}
+  </form>
+</div>
+{% endblock %}

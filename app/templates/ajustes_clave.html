@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, field, primary_button %}
+{% set tab = "" %}
+{% set title = "Cambiar la contraseña" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header("Cambiar la contraseña", "Seguridad", back_href="/ajustes") }}
+
+<p class="font-body text-body-md text-on-surface-variant">
+  Al cambiarla se cierran las sesiones de los demás navegadores y dispositivos. Este se queda abierto.
+</p>
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+<form method="post" action="/ajustes/seguridad/clave" class="flex flex-col gap-gutter-lg">
+  <section class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+    {{ field("Contraseña actual", "current", "", type="password", required=True,
+             attrs='autocomplete="current-password" autocapitalize="off" spellcheck="false" maxlength="' ~ max_length ~ '"') }}
+    {{ field("Contraseña nueva", "password", "", type="password", required=True,
+             hint="Mínimo " ~ min_length ~ " caracteres. Mejor una frase que solo sepas tú.",
+             attrs='autocomplete="new-password" autocapitalize="off" spellcheck="false" minlength="' ~ min_length ~ '" maxlength="' ~ max_length ~ '"') }}
+    {{ field("Repite la nueva", "repeat", "", type="password", required=True,
+             attrs='autocomplete="new-password" autocapitalize="off" spellcheck="false" minlength="' ~ min_length ~ '" maxlength="' ~ max_length ~ '"') }}
+  </section>
+  {{ primary_button("Cambiar contraseña", icon="check") }}
+</form>
+{% endblock %}

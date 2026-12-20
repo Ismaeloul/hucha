@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, field, primary_button %}
+{% set tab = "" %}
+{% set title = "Saldos" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header("Poner saldos", "Cuentas", back_href="/ajustes") }}
+{# Cuenta cuyo saldo fija el banco: se enseña, no se edita (lo que se escribiera se pisaría al sincronizar). #}
+{%- macro saldo_del_banco(k) %}
+<div class="flex flex-col gap-gutter-xs min-w-0">
+  <span class="font-body text-label-lg text-on-surface-variant">{{ nombres[k] }}</span>
+  <span class="font-body text-title-md text-on-surface tabular-nums" data-saldo-fijo="{{ cuentas[k].balance_cents / 100 }}">{{ cuentas[k].balance_cents|eur }}</span>
+  <span class="font-body text-label-sm text-on-surface-variant">Lo fija {{ "Swile" if k == "swile" else "el banco" }}. {{ cuentas[k].actualizado }}</span>
+</div>
+{%- endmacro %}
+
+<p class="font-body text-body-md text-on-surface-variant">
+  Copia lo que ves ahora en cada app. Es tu saldo real: no crea movimientos y se queda aunque borres los datos de ejemplo.
+</p>
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+<form method="post" action="/ajustes/saldos" class="flex flex-col gap-gutter-lg" data-ajustes-saldos>
+  <section class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+    <h2 class="font-body text-label-lg text-on-surface-variant">Para el día a día</h2>
+    {%- for k in ("boursobank", "revolut", "swile") %}
+    {%- if cuentas[k].saldo_banco %}
+    {{ saldo_del_banco(k) }}
+    {%- else %}
+    {{ field(nombres[k], k, form[k], inputmode="decimal", suffix="€", placeholder="0,00",
+             hint=cuentas[k].actualizado, attrs='autocomplete="off" data-saldo') }}
+    {%- endif %}
+    {%- endfor %}
+  </section>
+  <section class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+    <h2 class="font-body text-label-lg text-on-surface-variant">Ahorro en Boursobank</h2>
+    <div class="grid grid-cols-2 gap-gutter-sm">
+      {%- for k in ("lep", "livret_a") %}
+      {%- if cuentas[k].saldo_banco %}
+      {{ saldo_del_banco(k) }}
+      {%- else %}
+      {{ field(nombres[k], k, form[k], inputmode="decimal", suffix="€", placeholder="0,00", attrs='autocomplete="off" data-saldo') }}
+      {%- endif %}
+      {%- endfor %}
+    </div>
+  </section>
+
+  <div class="bg-secondary-container rounded-lg px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+    <span class="font-body text-label-sm text-on-secondary-container">Total</span>
+    <span data-total class="font-body text-label-lg font-semibold text-primary tabular-nums">—</span>
+  </div>
+
+  {{ primary_button("Guardar saldos", icon="check") }}
+</form>
+
+<script>
+(function () {
+  const root = Hucha.root();
+  const form = root.querySelector('form[data-ajustes-saldos]');
+  if (!form) return;
+  const total = root.querySelector('[data-total]');
+  function sumar() {
+    let t = 0;
+    form.querySelectorAll('[data-saldo]').forEach(function (i) { t += Hucha.parseAmount(i.value) || 0; });
+    form.querySelectorAll('[data-saldo-fijo]').forEach(function (i) { t += parseFloat(i.getAttribute('data-saldo-fijo')) || 0; });
+    total.textContent = Hucha.eur(t);
+  }
+  form.addEventListener('input', sumar);
+  sumar();
+})();
+</script>
+{% endblock %}

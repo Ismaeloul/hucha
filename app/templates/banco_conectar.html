@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, section_title, card, badge, alert, field, select_field, icon %}
+{% set tab = "" %}
+{% set title = "Conectar " ~ bank.name %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+<style>
+  .banco-lista { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; border: 1px solid var(--c-outline-variant); border-radius: 12px; }
+  .banco-opcion { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; cursor: pointer; border-bottom: 1px solid var(--c-outline-variant); }
+  .banco-opcion:last-child { border-bottom: 0; }
+  .banco-opcion:has(input:checked) { background: var(--c-surface-high); }
+  .banco-opcion input { accent-color: var(--c-primary); width: 18px; height: 18px; flex: none; }
+  .banco-opcion[hidden] { display: none; }
+</style>
+
+{{ page_header("Permiso de solo lectura", ("Renovar " if bank.connected else "Conectar ") ~ bank.name, back_href="/banco") }}
+
+{%- if demo %}
+{{ alert("Estás viendo datos de ejemplo. No se puede conectar un banco encima: se mezclarían con tus movimientos de verdad. Bórralos primero; lo que hayas añadido tú y los saldos puestos a mano se quedan.", "warning") }}
+<form method="post" action="/ajustes/demo/borrar" data-follow
+      data-confirm="¿Borrar los datos de ejemplo?"
+      data-confirm-text="Se borran los movimientos, suscripciones y retiradas de ejemplo. Lo que hayas añadido tú y los saldos que hayas puesto a mano se quedan."
+      data-confirm-action="Borrar">
+  <button type="submit" class="btn btn--primary w-full" data-press>{{ icon("delete_sweep") }}<span>Borrar datos de ejemplo</span></button>
+</form>
+<p class="font-body text-label-lg text-on-surface-variant">Después vuelve a esta pantalla para conectar {{ bank.name }}.</p>
+
+{%- elif not configured %}
+{{ alert("Antes de conectar hay que preparar Enable Banking: crear tu aplicación y subir aquí su identificador y su clave. Se hace una sola vez.", "neutral") }}
+<a href="/banco" class="btn btn--primary w-full" data-press>{{ icon("settings") }}<span>Preparar la conexión</span></a>
+
+{%- else %}
+<ol class="flex flex-col gap-gutter-xs font-body text-body-md text-on-surface-variant list-decimal pl-gutter-xl">
+  <li>Elige tu banco en la lista y pulsa «Ir al banco».</li>
+  <li>Entras en la web del banco como siempre y aceptas el permiso de solo lectura. Hucha nunca ve tu contraseña del banco.</li>
+  <li>El banco te devuelve a Hucha y eliges qué cuenta es cuál.</li>
+</ol>
+{%- if bank.connected %}
+{{ alert("Al renovar no se pierde nada: las cuentas se reconocen y los movimientos ya importados se quedan como están.", "neutral") }}
+{%- endif %}
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+<form method="get" action="/banco/conectar/{{ key }}" class="flex flex-col gap-gutter-sm">
+  {{ select_field("País del banco", "pais", paises, pais, attrs="data-autosubmit",
+                  hint=("Si Revolut no sale en Francia, prueba con Lituania, que es donde tiene su banco." if key == "revolut" else None)) }}
+  <noscript><button type="submit" class="btn btn--secondary w-full">Ver bancos de ese país</button></noscript>
+</form>
+
+{%- if list_error %}
+{{ alert("No se ha podido pedir la lista de bancos. " ~ list_error) }}
+{%- elif not aspsps %}
+{{ alert("Enable Banking no ofrece ningún banco para particulares en ese país.", "neutral") }}
+{%- else %}
+<form method="post" action="/banco/conectar/{{ key }}" class="flex flex-col gap-gutter-md" data-native>
+  <input type="hidden" name="pais" value="{{ pais }}">
+  {{ field("Buscar banco", "q", "", placeholder="Nombre del banco", attrs='autocomplete="off" data-banco-buscar form="banco-sin-enviar"') }}
+  {%- if not selected %}
+  {{ alert("Hucha no ha reconocido " ~ bank.name ~ " en esta lista. Búscalo tú: puede llamarse de otra manera o estar en otro país.", "neutral") }}
+  {%- endif %}
+  <div class="banco-lista" role="radiogroup" aria-label="Bancos">
+    {%- for a in aspsps %}
+    <label class="banco-opcion" data-banco="{{ a.search }}">
+      <input type="radio" name="aspsp" value="{{ a.name }}"{% if a.name == selected %} checked{% endif %} required>
+      <span class="font-body text-body-md text-on-surface flex-1 min-w-0 truncate">{{ a.name }}</span>
+      {%- if a.beta %}{{ badge("En pruebas") }}{% endif %}
+    </label>
+    {%- endfor %}
+  </div>
+  <p class="font-body text-label-sm text-on-surface-variant" data-banco-vacio hidden>Ningún banco coincide con lo que has escrito.</p>
+  <p class="font-body text-label-lg text-on-surface-variant">
+    Dirección de vuelta que se va a usar: <span class="break-all text-on-surface">{{ redirect_url }}</span>.
+    Tiene que estar registrada en tu aplicación de Enable Banking.
+  </p>
+  <button type="submit" class="btn btn--primary w-full" data-press>{{ icon("open_in_new") }}<span>Ir al banco</span></button>
+</form>
+{%- endif %}
+
+<section aria-labelledby="bn-pegar" class="flex flex-col gap-gutter-sm pb-gutter-xl">
+  {{ section_title("¿El banco te ha dejado en una página que no carga?", id="bn-pegar") }}
+  {% call card(pad="md") %}
+    <p class="font-body text-body-md text-on-surface-variant">Pasa cuando la dirección de vuelta no llega hasta Hucha. Copia la dirección entera que quedó en la barra del navegador y pégala aquí antes de 30 minutos.</p>
+    <form method="post" action="/banco/callback" class="flex flex-col gap-gutter-md" data-follow>
+      {{ field("Dirección a la que te devolvió el banco", "address", "", placeholder="https://…?code=…&state=…", inputmode="url",
+               attrs='autocomplete="off" autocapitalize="off" spellcheck="false"') }}
+      <button type="submit" class="btn btn--secondary w-full" data-press>{{ icon("content_paste") }}<span>Terminar la conexión</span></button>
+    </form>
+  {% endcall %}
+</section>
+{%- endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const root = Hucha.root();
+  const input = root.querySelector('[data-banco-buscar]');
+  if (!input) return;
+  const rows = Array.from(root.querySelectorAll('[data-banco]'));
+  const empty = root.querySelector('[data-banco-vacio]');
+  const norm = function (s) { return s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); };
+  input.addEventListener('input', function () {
+    const term = norm(input.value);
+    let shown = 0;
+    rows.forEach(function (row) {
+      const hit = !term || row.getAttribute('data-banco').indexOf(term) !== -1;
+      row.hidden = !hit;
+      if (hit) shown += 1;
+    });
+    if (empty) empty.hidden = shown > 0;
+  });
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+})();
+</script>
+{% endblock %}

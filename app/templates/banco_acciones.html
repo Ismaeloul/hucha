@@ -1,0 +1,65 @@
+{#
+  Piezas comunes de la conexión con el banco (las usan banco.html y ajustes_conexion.html).
+    bank_status(b)   -> estado real, última sincronización, caducidad y último fallo
+    bank_actions(b, configured, demo) -> Conectar / Sincronizar ahora / Renovar permiso / Desconectar
+  `b` es bank_sync.status_view(key).
+#}
+{% from "_ui.html" import badge, alert, icon %}
+
+{% macro bank_status(b) %}
+<div class="flex items-center justify-between gap-gutter-md">
+  <span class="font-body text-title-md text-on-surface truncate">{{ b.name }}{% if b.aspsp_name and b.aspsp_name != b.name %} <span class="font-body text-label-sm text-on-surface-variant">· {{ b.aspsp_name }}</span>{% endif %}</span>
+  {{ badge(b.label, b.tone) }}
+</div>
+{%- if b.connected %}
+<ul class="flex flex-col gap-gutter-xs font-body text-label-lg text-on-surface-variant tabular-nums">
+  <li>{% if b.last_sync_text %}Última sincronización: {{ b.last_sync_text }}{% else %}Todavía no se ha sincronizado{% endif %}</li>
+  <li>{% if b.valid_text %}El permiso {{ b.valid_text }}{% else %}El banco no ha dicho hasta cuándo dura el permiso{% endif %}</li>
+  {%- if b.history_from %}<li>Movimientos desde el {{ b.history_from|fecha_corta }} de {{ b.history_from[:4] }}</li>{% endif %}
+</ul>
+{%- if b.state == "caducada" %}
+{{ alert("El permiso ha caducado: los saldos y movimientos de " ~ b.name ~ " ya no se actualizan. Renuévalo; no se pierde nada de lo importado.", "warning") }}
+{%- elif b.last_error %}
+{{ alert("La última sincronización falló: " ~ b.last_error, "warning") }}
+{%- elif b.expiring %}
+{{ alert("El permiso caduca pronto. Renuévalo cuando puedas: es el mismo paso por la web del banco.", "warning") }}
+{%- endif %}
+{%- if not b.fed %}
+{{ alert("Tienes el permiso, pero aún no has dicho qué cuenta del banco es cuál en Hucha. Hasta entonces no se importa nada.", "neutral") }}
+{%- endif %}
+{%- else %}
+<p class="font-body text-body-md text-on-surface-variant">Sin conectar: el saldo y los movimientos de {{ b.name }} los pones tú a mano.</p>
+{%- endif %}
+{% endmacro %}
+
+{% macro bank_actions(b, configured, demo) %}
+<div class="flex flex-col gap-gutter-sm">
+  {%- if not b.connected %}
+    {%- if configured and not demo %}
+    <a href="/banco/conectar/{{ b.key }}" class="btn btn--primary w-full" data-press>{{ icon("link") }}<span>Conectar {{ b.name }}</span></a>
+    {%- elif demo %}
+    <p class="font-body text-label-lg text-on-surface-variant">Para conectar hay que borrar antes los datos de ejemplo.</p>
+    <a href="/banco/conectar/{{ b.key }}" class="btn btn--secondary w-full" data-press>{{ icon("link") }}<span>Ver cómo conectar {{ b.name }}</span></a>
+    {%- else %}
+    <p class="font-body text-label-lg text-on-surface-variant">Antes hay que preparar Enable Banking (una sola vez para los dos bancos).</p>
+    <a href="/banco" class="btn btn--secondary w-full" data-press>{{ icon("settings") }}<span>Preparar la conexión</span></a>
+    {%- endif %}
+  {%- else %}
+    {%- if b.state != "caducada" and b.fed %}
+    <form method="post" action="/banco/sincronizar/{{ b.key }}" data-follow>
+      <button type="submit" class="btn btn--primary w-full" data-press>{{ icon("sync") }}<span>Sincronizar ahora</span></button>
+    </form>
+    {%- endif %}
+    <a href="/banco/conectar/{{ b.key }}" class="btn {{ 'btn--primary' if b.state == 'caducada' else 'btn--secondary' }} w-full" data-press>{{ icon("autorenew") }}<span>Renovar permiso</span></a>
+    {%- if b.state != "caducada" %}
+    <a href="/banco/cuentas/{{ b.key }}" class="btn btn--secondary w-full" data-press>{{ icon("account_tree") }}<span>Qué cuenta es cuál</span></a>
+    {%- endif %}
+    <form method="post" action="/banco/desconectar/{{ b.key }}" data-follow
+          data-confirm="¿Desconectar {{ b.name }}?"
+          data-confirm-text="Se cierra el permiso de solo lectura. Los movimientos ya importados se quedan y la cuenta vuelve a llevarse a mano."
+          data-confirm-action="Desconectar">
+      <button type="submit" class="btn btn--danger w-full" data-press>{{ icon("link_off") }}<span>Desconectar</span></button>
+    </form>
+  {%- endif %}
+</div>
+{% endmacro %}

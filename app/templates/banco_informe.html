@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, section_title, card, alert, stat, icon %}
+{% set tab = "" %}
+{% set title = "Importación de " ~ bank.name %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ page_header(bank.name, "Última importación", back_href="/banco") }}
+
+<p class="font-body text-label-lg text-on-surface-variant tabular-nums">
+  {%- if when %}{{ when.date()|dia_relativo }} a las {{ when.strftime("%H:%M") }}{% endif %}
+  {%- if report.first %} · primera descarga tras dar el permiso{% elif report.full %} · descarga de todo el historial{% endif %}
+</p>
+
+{%- if not report.ok %}
+{{ alert("No se ha importado nada. " ~ (report.error or "Ha fallado la sincronización.")) }}
+{%- if report.error_code == "DEMO" %}
+<form method="post" action="/ajustes/demo/borrar" data-follow
+      data-confirm="¿Borrar los datos de ejemplo?"
+      data-confirm-text="Se borran los movimientos, suscripciones y retiradas de ejemplo. Lo que hayas añadido tú y los saldos que hayas puesto a mano se quedan."
+      data-confirm-action="Borrar">
+  <button type="submit" class="btn btn--secondary w-full" data-press>{{ icon("delete_sweep") }}<span>Borrar datos de ejemplo</span></button>
+</form>
+{%- endif %}
+{%- else %}
+<div class="grid grid-cols-2 gap-gutter-sm">
+  {{ stat("Movimientos nuevos", report.new) }}
+  {{ stat("Pendientes de asentar", report.pending) }}
+  {{ stat("Traspasos reconocidos", report.transfers) }}
+  {{ stat("Ya estaban", report.known) }}
+</div>
+
+{%- if report.history_from %}
+{{ alert("El historial de " ~ bank.name ~ " en Hucha empieza el " ~ report.history_from|fecha_corta ~ " de " ~ report.history_from[:4] ~ ". Antes de esa fecha el banco no ha dado nada.", "neutral") }}
+{%- elif not report.new and not report.known %}
+{{ alert("El banco no ha devuelto ningún movimiento asentado. Hucha empieza a contar desde hoy.", "neutral") }}
+{%- endif %}
+
+<ul class="flex flex-col gap-gutter-xs font-body text-body-md text-on-surface-variant tabular-nums">
+  {%- if report.adopted %}<li>{{ report.adopted }} {{ "ya lo habías apuntado" if report.adopted == 1 else "ya los habías apuntado" }} a mano: se han enlazado con el banco, sin duplicar.</li>{% endif %}
+  {%- if report.manual_adjusted %}<li>{{ report.manual_adjusted }} {{ "traspaso ha movido" if report.manual_adjusted == 1 else "traspasos han movido" }} el saldo de una cuenta que llevas a mano.</li>{% endif %}
+  {%- if report.refunds %}<li>{{ report.refunds }} {{ "es un reembolso" if report.refunds == 1 else "son reembolsos" }}: {{ "resta" if report.refunds == 1 else "restan" }} del gasto del mes en que {{ "llega" if report.refunds == 1 else "llegan" }}.</li>{% endif %}
+  {%- if report.own %}<li>{{ report.own }} {{ "es dinero tuyo que va o viene" if report.own == 1 else "son dinero tuyo que va o viene" }} de una cuenta o bolsillo que Hucha no lleva: no {{ "cuenta" if report.own == 1 else "cuentan" }} como gasto ni como ingreso.</li>{% endif %}
+  {%- if report.review %}<li>{{ report.review }} {{ "traspaso es" if report.review == 1 else "traspasos son" }} del mismo día en que pusiste a mano el saldo de la otra cuenta: <a href="/banco" class="text-link text-primary">dinos si ese saldo ya {{ "lo" if report.review == 1 else "los" }} contaba</a>.</li>{% endif %}
+  {#- Si en esta misma sincronización se ha completado el repaso de todo el historial, la cuenta la da el párrafo de abajo (una sola cifra). #}
+  {%- if report.dates_fixed and not (report.redate and fechas.done) %}<li>{{ report.dates_fixed }} {{ "movimiento de dinero que te llegó ha cambiado de día" if report.dates_fixed == 1 else "movimientos de dinero que te llegó han cambiado de día" }}: {{ "estaba apuntado" if report.dates_fixed == 1 else "estaban apuntados" }} antes de que el dinero entrara (un reembolso, el día de la compra) y ahora {{ "sale" if report.dates_fixed == 1 else "salen" }} el día en que entró en la cuenta. No cambia nada más: ni el importe, ni la categoría, ni los saldos.</li>{% endif %}
+  {%- if report.pending %}<li>Los pendientes son solo informativos: no cuentan en los totales hasta que el banco los asienta, y se sustituyen en cada sincronización.</li>{% endif %}
+</ul>
+{%- if skipped %}
+<section aria-labelledby="bn-no-importado" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Lo que no se ha importado", id="bn-no-importado") }}
+  <p class="font-body text-body-md text-on-surface-variant">El banco los ha enviado, pero no son dinero que haya entrado o salido en euros. Un movimiento asentado en euros se importa siempre.</p>
+  <ul class="flex flex-col gap-gutter-xs font-body text-body-md text-on-surface-variant tabular-nums">
+    {%- for line in skipped %}<li>{{ line }}</li>{% endfor %}
+  </ul>
+</section>
+{%- endif %}
+{%- if report.incomplete %}
+{% call card(pad="md") %}
+  {{ alert("La descarga se ha quedado a medias: falta la parte más antigua del historial." ~ (" Hucha paró al llegar a su tope de páginas." if report.stop == "tope" else (" El banco repitió la misma página y Hucha paró para no dar vueltas." if report.stop == "clave_repetida" else "")), "warning") }}
+  <p class="font-body text-body-md text-on-surface-variant">
+    {%- if report.earliest %}Lo más antiguo que ha llegado es del {{ report.earliest|fecha_corta }} de {{ report.earliest[:4] }}. {% endif -%}
+    Puedes pedir otra vez todo el historial: lo que ya está importado no se duplica y lo que cambiaste a mano se queda como está. El banco decide hasta qué fecha lo da.
+  </p>
+  {%- if bank.connected %}
+  <form method="post" action="/banco/sincronizar/{{ key }}" data-follow>
+    <input type="hidden" name="todo" value="1">
+    <button type="submit" class="btn btn--secondary w-full" data-press>{{ icon("sync") }}<span>Descargar todo el historial otra vez</span></button>
+  </form>
+  {%- endif %}
+{% endcall %}
+{%- endif %}
+{%- if reclass %}
+<p class="font-body text-label-lg text-on-surface-variant tabular-nums">Al actualizar Hucha se repasó lo que ya estaba importado: {{ reclass.changed }} {{ "movimiento cambió" if reclass.changed == 1 else "movimientos cambiaron" }} de tipo o de nombre y {{ reclass.kept }} que habías tocado tú se {{ "dejó como estaba" if reclass.kept == 1 else "dejaron como estaban" }}.{% if reclass.backup %} Antes de cambiarlos se guardó una copia entera de tus datos en el fichero «{{ reclass.backup }}», en la carpeta de datos de Hucha: si algo no te cuadra, con esa copia se puede volver atrás.{% endif %}</p>
+{%- endif %}
+{%- if fechas.done and (fechas.fixed or report.redate) %}
+<p class="font-body text-label-lg text-on-surface-variant tabular-nums">Al actualizar Hucha se volvió a leer todo el historial de {{ bank.name }} para poner cada reembolso o ingreso en el día en que llegó el dinero (un reembolso estaba en el día de la compra): {% if fechas.fixed %}{{ fechas.fixed }} {{ "movimiento ha cambiado de día" if fechas.fixed == 1 else "movimientos han cambiado de día" }}{% else %}no había ninguno que corregir{% endif %}. Nada más ha cambiado: ni importes, ni categorías, ni saldos. Los que habías cambiado de fecha tú se han dejado como estaban.{% if fechas.backup %} Antes se guardó una copia entera de tus datos en el fichero «{{ fechas.backup }}», en la carpeta de datos de Hucha.{% endif %}</p>
+{%- elif not fechas.done and (fechas.tries or fechas.backup) %}
+{% call card(pad="md") %}
+  <p class="font-body text-body-md text-on-surface-variant tabular-nums">Los reembolsos e ingresos antiguos pueden seguir apuntados antes de cuando llegó el dinero (un reembolso, el día de la compra). Los de los últimos días se corrigen solos en cada sincronización{% if fechas.fixed %} (de momento {{ "se ha corregido" if fechas.fixed == 1 else "se han corregido" }} {{ fechas.fixed }}){% endif %}. Para los anteriores Hucha tiene que volver a leer todo el historial de {{ bank.name }}{% if fechas.tries %} y todavía no ha podido: el banco no lo ha dado entero{% else %}, y eso solo lo hace contigo delante, cuando lo pides{% endif %}. Lo que cambiaste a mano se queda como está.</p>
+  {%- if bank.connected %}
+  <form method="post" action="/banco/sincronizar/{{ key }}" data-follow>
+    <input type="hidden" name="todo" value="1">
+    <button type="submit" class="btn btn--secondary w-full" data-press>{{ icon("sync") }}<span>Leer todo el historial ahora</span></button>
+  </form>
+  {%- endif %}
+{% endcall %}
+{%- endif %}
+{%- if report.categorizer and report.categorizer.sin_categoria %}
+<p class="font-body text-label-lg text-on-surface-variant">{{ report.categorizer.sin_categoria }} {{ "gasto se ha quedado" if report.categorizer.sin_categoria == 1 else "gastos se han quedado" }} sin categoría.</p>
+{%- endif %}
+
+<section aria-labelledby="bn-por-cuenta" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Por cuenta", id="bn-por-cuenta") }}
+  {%- for a in report.accounts %}
+  {% call card(pad="md") %}
+    <div class="flex items-center justify-between gap-gutter-md">
+      <span class="font-body text-title-md text-on-surface">{{ names.get(a.hucha_account, a.name) }}</span>
+      {%- if a.balance_cents is not none %}<span class="font-headline text-title-md text-on-surface tabular-nums">{{ a.balance_cents|eur }}</span>{% endif %}
+    </div>
+    {%- if a.error %}
+    {{ alert("Esta cuenta no se ha podido leer. " ~ a.error, "warning") }}
+    {%- else %}
+    <ul class="flex flex-col gap-gutter-xs font-body text-label-lg text-on-surface-variant tabular-nums">
+      <li>{{ a.new }} {{ "nuevo" if a.new == 1 else "nuevos" }} · {{ a.pending }} {{ "pendiente" if a.pending == 1 else "pendientes" }} · {{ a.known }} que ya estaban</li>
+      <li>{% if a.earliest %}El más antiguo que ha dado el banco: {{ a.earliest|fecha_corta }} de {{ a.earliest[:4] }}{% else %}El banco no ha dado movimientos asentados{% endif %}</li>
+      <li>{% if a.balance_cents is none %}El banco no ha dado un saldo en euros: el de Hucha no se ha tocado{% else %}Saldo fijado con el del banco{% endif %}</li>
+    </ul>
+    {%- endif %}
+  {% endcall %}
+  {%- endfor %}
+</section>
+{%- endif %}
+
+<a href="/movimientos" class="btn btn--primary w-full" data-press>{{ icon("receipt_long") }}<span>Ver movimientos</span></a>
+<a href="/banco" class="btn btn--secondary w-full" data-press>{{ icon("arrow_back") }}<span>Volver a la conexión</span></a>
+<div class="pb-gutter-xl"></div>
+{% endblock %}

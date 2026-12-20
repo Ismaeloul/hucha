@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, card, alert, field, icon %}
+{% set tab = "" %}
+{% set title = "Vuelta del banco" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ page_header("Conexión con el banco", "Vuelta del banco", back_href="/banco") }}
+
+{%- if message %}
+{{ alert(message, tone) }}
+{%- else %}
+<p class="font-body text-body-md text-on-surface-variant">
+  A esta dirección devuelve el banco tu navegador después de dar el permiso. Has llegado sin los datos que pone el banco, así que aquí no hay nada que terminar.
+</p>
+{%- endif %}
+
+{%- if demo %}
+<form method="post" action="/ajustes/demo/borrar" data-follow
+      data-confirm="¿Borrar los datos de ejemplo?"
+      data-confirm-text="Se borran los movimientos, suscripciones y retiradas de ejemplo. Lo que hayas añadido tú y los saldos que hayas puesto a mano se quedan."
+      data-confirm-action="Borrar">
+  <button type="submit" class="btn btn--secondary w-full" data-press>{{ icon("delete_sweep") }}<span>Borrar datos de ejemplo</span></button>
+</form>
+{%- endif %}
+
+{% call card(pad="md") %}
+  <h2 class="font-body text-title-md text-on-surface">Terminar a mano</h2>
+  <p class="font-body text-body-md text-on-surface-variant">Si el banco te dejó en una página que no cargaba, copia la dirección entera que quedó en la barra del navegador y pégala aquí antes de 30 minutos.</p>
+  <form method="post" action="/banco/callback" class="flex flex-col gap-gutter-md" data-follow>
+    {{ field("Dirección a la que te devolvió el banco", "address", "", placeholder="https://…?code=…&state=…", inputmode="url",
+             attrs='autocomplete="off" autocapitalize="off" spellcheck="false"') }}
+    <button type="submit" class="btn btn--secondary w-full" data-press>{{ icon("content_paste") }}<span>Terminar la conexión</span></button>
+  </form>
+{% endcall %}
+
+<a href="/banco" class="btn btn--primary w-full" data-press>{{ icon("arrow_back") }}<span>Volver a la conexión con el banco</span></a>
+{% endblock %}

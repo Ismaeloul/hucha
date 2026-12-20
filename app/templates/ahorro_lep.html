@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, field, primary_button, progress_bar %}
+{# Objetivo «llenar el LEP»: las cifras salen de app/consejo.py (objetivo_lep). Aquí solo se cambia el tope. #}
+{% set tab = "ahorro" %}
+{% set title = "Objetivo del LEP" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header("Objetivo del LEP", "Primero el LEP; el Livret A, después", back_href="/ahorro") }}
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+<section class="bg-surface-container rounded-xl p-gutter-lg border border-outline-variant flex flex-col gap-gutter-md">
+  <div class="flex items-center justify-between gap-gutter-md">
+    <span class="font-body text-label-lg text-on-surface-variant">En el LEP</span>
+    <span class="font-headline text-title-md text-on-surface tabular-nums">{{ lep.saldo_cents|eur }}</span>
+  </div>
+  {{ progress_bar(lep.saldo_cents if lep.saldo_cents > 0 else 0, lep.techo_cents, label="Saldo del LEP sobre su tope") }}
+  <p class="font-body text-body-md text-on-surface tabular-nums">{{ lep.texto }}</p>
+  {%- for a in lep.avisos %}
+  <p class="font-body text-label-sm text-on-surface-variant">{{ a }}</p>
+  {%- endfor %}
+</section>
+
+<form method="post" action="/ahorro/lep" class="flex flex-col gap-gutter-lg">
+  <section class="bg-surface-container rounded-xl p-gutter-lg border border-outline-variant flex flex-col gap-gutter-md">
+    {{ field("Tope del LEP", "techo", value, placeholder="10.000,00", inputmode="decimal", suffix="€", required=True,
+             hint="Es el máximo legal que se puede ingresar (" ~ defecto|eur_short ~ " hoy). Si la ley lo cambia, cámbialo aquí.",
+             attrs='autocomplete="off"') }}
+  </section>
+  {{ primary_button("Guardar", icon="check") }}
+</form>
+{% endblock %}

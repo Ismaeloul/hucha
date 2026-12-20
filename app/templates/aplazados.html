@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, card, hero_figure, stat, primary_button, empty_state, progress_bar, badge, alert %}
+{% set tab = "suscripciones" %}
+{% set title = "Pagos aplazados" %}
+{% set depth = 1 %}
+{% block view %}
+{{ page_header("Dinero ya comprometido", "Pagos aplazados", back_href="/suscripciones", actions=[{"icon": "add", "label": "Añadir compra a plazos", "href": "/aplazados/nuevo", "sheet": True}]) }}
+
+{% call card() %}
+  {{ hero_figure("Te queda por pagar", pending, size="md") }}
+  <div class="grid grid-cols-2 gap-gutter-sm">
+    {{ stat("Vence este mes", this_month|eur, tone="warning" if this_month else "default", icon="event") }}
+    {% if next_due %}
+      {{ stat("Próxima cuota", next_due.due|fecha_corta, hint=next_due.amount_cents|eur, icon="schedule") }}
+    {% else %}
+      {{ stat("Próxima cuota", "—", hint="Nada pendiente", icon="schedule") }}
+    {% endif %}
+  </div>
+{% endcall %}
+
+{%- if overdue_count %}
+{{ alert(overdue_count ~ (" cuota vencida sin marcar" if overdue_count == 1 else " cuotas vencidas sin marcar") ~ " (" ~ overdue_cents|eur ~ "). Si ya las pagaste, márcalas.", tone="warning") }}
+{%- endif %}
+
+{%- if not plans %}
+{{ empty_state("event_repeat", "Sin compras a plazos", "Apunta aquí lo que pagas con Klarna u otros. Las cuotas que falten cuentan en tu colchón.", action_label="Añadir compra a plazos", action_sheet="/aplazados/nuevo") }}
+{%- else %}
+{{ primary_button("Añadir compra a plazos", icon="add", sheet="/aplazados/nuevo") }}
+{%- endif %}
+
+<div class="flex flex-col gap-gutter-lg" data-stagger>
+{%- for p in plans %}
+{%- set total_n = p.installments|length %}
+{%- set vencidas = p.installments|selectattr("paid", "equalto", 0)|selectattr("due", "lt", today)|list|length %}
+<section id="plan-{{ p.id }}" tabindex="-1" class="bg-surface-container rounded-xl border border-outline-variant flex flex-col overflow-hidden" aria-label="{{ p.name }}">
+  <header class="px-gutter-lg pt-gutter-lg pb-gutter-md flex flex-col gap-gutter-sm">
+    <div class="flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm min-w-0">
+        <h2 class="font-body text-title-md text-on-surface truncate">{{ p.name }}</h2>
+        {{ badge(p.provider) }}
+      </div>
+      <span class="font-headline text-title-md {{ 'text-on-surface' if p.pending_cents else 'text-primary' }} tabular-nums shrink-0">
+        {{ p.pending_cents|eur if p.pending_cents else "Pagado" }}
+      </span>
+    </div>
+    {{ progress_bar(p.paid_count, total_n, label="Cuotas pagadas", size="md", tone="primary") }}
+    <div class="flex items-center justify-between gap-gutter-sm font-body text-label-sm text-on-surface-variant tabular-nums">
+      <span>{{ p.paid_count }} de {{ total_n }} pagadas · {{ p.account }}</span>
+      <span class="shrink-0">Total {{ p.total_cents|eur }}</span>
+    </div>
+    {%- if p.next %}
+    <p class="font-body text-label-lg {{ 'text-warning' if p.next.due < today else 'text-on-surface' }} tabular-nums">
+      Próxima: {{ p.next.amount_cents|eur }} · {{ p.next.due|fecha_corta }} {{ p.next.due.year }}{% if vencidas %} · {{ vencidas }} vencida{{ "" if vencidas == 1 else "s" }}{% endif %}
+    </p>
+    {%- endif %}
+  </header>
+
+  <ul class="divide-y divide-outline-variant border-t border-outline-variant">
+    {%- for i in p.installments %}
+    {%- set vencida = not i.paid and i.due < today %}
+    <li class="pl-gutter-lg pr-gutter-sm py-gutter-xs min-h-[56px] flex items-center justify-between gap-gutter-md{{ ' aplz-vencida' if vencida }}">
+      <div class="flex flex-col min-w-0">
+        <span class="font-body text-body-md {{ 'text-on-surface-variant' if i.paid else 'text-on-surface' }} tabular-nums">{{ i.due|fecha_corta }} {{ i.due.year }}</span>
+        <span class="font-body text-label-sm {{ 'text-warning' if vencida else 'text-outline' }}">
+          {{ "Pagada" if i.paid else ("Vencida, sin marcar" if vencida else "Pendiente") }}
+        </span>
+      </div>
+      <div class="flex items-center gap-gutter-xs shrink-0">
+        <span class="font-body text-label-lg {{ 'text-on-surface-variant line-through' if i.paid else ('text-warning' if vencida else 'text-on-surface') }} tabular-nums">{{ i.amount_cents|eur }}</span>
+        <form method="post" action="/aplazados/cuota/{{ i.id }}/alternar">
+          {#- La etiqueta cambia con el estado; sin aria-pressed #}
+          <button type="submit" aria-label="{{ 'Marcar como pendiente' if i.paid else 'Marcar como pagada' }} la cuota del {{ i.due|fecha_corta }}" class="check-btn {{ 'text-primary' if i.paid else ('text-warning' if vencida else 'text-outline') }}" data-press>
+            <span class="material-symbols-outlined" {% if i.paid %}style="font-variation-settings: 'FILL' 1;"{% endif %} aria-hidden="true">{{ "check_circle" if i.paid else "radio_button_unchecked" }}</span>
+          </button>
+        </form>
+      </div>
+    </li>
+    {%- endfor %}
+  </ul>
+
+  <div class="px-gutter-sm py-gutter-xs border-t border-outline-variant flex items-center justify-between gap-gutter-sm">
+    <a href="/aplazados/{{ p.id }}/editar" data-sheet class="btn btn--ghost btn--small" data-press>
+      <span class="material-symbols-outlined" aria-hidden="true">edit</span><span>Editar</span>
+    </a>
+    <form method="post" action="/aplazados/{{ p.id }}/eliminar"
+          data-confirm="¿Eliminar {{ p.name }}?" data-confirm-text="Se borran también sus cuotas." data-confirm-action="Eliminar">
+      <button type="submit" class="btn btn--ghost btn--small text-outline">
+        <span class="material-symbols-outlined" aria-hidden="true">delete</span><span>Eliminar</span>
+      </button>
+    </form>
+  </div>
+</section>
+{%- endfor %}
+</div>
+
+<a href="/suscripciones" data-back class="text-link font-body text-label-lg text-on-surface-variant text-center min-h-[44px] flex items-center justify-center">Volver a Pagos mensuales</a>
+{% endblock %}

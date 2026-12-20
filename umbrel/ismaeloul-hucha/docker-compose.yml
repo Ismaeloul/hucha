@@ -1,0 +1,57 @@
+version: "3.7"
+
+# Hucha: ahorro y gastos personales.
+#
+# La imagen la construye y la publica en GHCR el CI del repo de Hucha al empujar
+# una etiqueta vX.Y.Z (linux/amd64). umbreld hace `docker pull` antes de
+# arrancar, así que la imagen tiene que poder bajarse sin login.
+#
+# Este fichero es PÚBLICO: ni IPs ni claves. La clave de Claude, la del banco y
+# la sesión de Swile se meten en los formularios de la propia app y se guardan
+# solo en la carpeta de datos.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: ismaeloul-hucha_web_1
+      APP_PORT: "8000"
+      # Hucha tiene su propia contraseña y se abre por https a través de
+      # Tailscale, con otro nombre que el de Umbrel: el login de Umbrel no
+      # serviría ahí (su sesión es de umbrel.local).
+      PROXY_AUTH_ADD: "false"
+
+  web:
+    image: ghcr.io/ismaeloul/hucha:0.1.0
+    container_name: ismaeloul-hucha_web_1
+    restart: unless-stopped
+    init: true
+    # Sin root. 1000:1000 es el dueño de ${APP_DATA_DIR} en Umbrel.
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      HUCHA_DB: "/data/hucha.db"
+      HUCHA_HOST: "0.0.0.0"
+      HUCHA_PORT: "8000"
+      HUCHA_TZ: "Europe/Paris"
+      TZ: "Europe/Paris"
+      HOME: "/tmp"
+      # Solo por https: por http sin cifrar no se sirve nada (ni la pantalla de
+      # entrada). El https lo pone Tailscale delante.
+      HUCHA_REQUIRE_HTTPS: "1"
+      # Las cabeceras X-Forwarded-* solo se le creen al proxy de Umbrel, por su
+      # nombre (su dirección cambia en cada arranque). Nunca «*».
+      HUCHA_TRUSTED_PROXIES: "dns:app_proxy"
+      # Nombres con los que se puede abrir, además de umbrel.local y la IP.
+      HUCHA_ALLOWED_HOSTS: "*.ts.net"
+    volumes:
+      # Base de datos, clave del banco, sesión de Swile y copias. Sobrevive a
+      # las actualizaciones de la app.
+      - ${APP_DATA_DIR}/data:/data
+    mem_limit: 512m
+    pids_limit: 256

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, card, hero_figure, empty_state, icon, progress_bar, section_title %}
+{% set tab = "inicio" %}
+{% set title = "Categorías" %}
+{% set depth = 1 %}
+{% block view %}
+{{ page_header("Gasto del mes", "Categorías", back_href="/") }}
+
+<nav class="categorias-mes flex items-center justify-between gap-gutter-md" aria-label="Mes">
+  {%- if prev_q %}<a href="?mes={{ prev_q }}" data-nav="replace" class="icon-btn" data-press aria-label="Mes anterior">{{ icon("chevron_left") }}</a>{% else %}<span class="icon-btn opacity-30" aria-hidden="true">{{ icon("chevron_left") }}</span>{% endif %}
+  <span class="font-body text-title-md text-on-surface capitalize">{{ first|mes_nombre }} {{ first.year }}</span>
+  {%- if next_q %}<a href="?mes={{ next_q }}" data-nav="replace" class="icon-btn" data-press aria-label="Mes siguiente">{{ icon("chevron_right") }}</a>{% else %}<span class="icon-btn opacity-30" aria-hidden="true">{{ icon("chevron_right") }}</span>{% endif %}
+</nav>
+
+{%- if not cats %}
+{%- if es_actual %}
+{{ empty_state("donut_large", "Sin gastos este mes", "Cuando apuntes gastos verás aquí en qué se va el dinero y podrás ponerte límites.", action_label="Añadir gasto", action_sheet="/movimientos/nuevo") }}
+{%- else %}
+{{ empty_state("donut_large", "Sin gastos en " ~ (first|mes_nombre), "No hay ningún gasto apuntado en " ~ (first|mes_nombre) ~ " de " ~ first.year ~ ".") }}
+{%- endif %}
+{%- else %}
+{% call card() %}
+  <div class="flex items-center gap-gutter-xl">
+    <div class="categorias-anillo shrink-0" role="img" aria-label="Reparto del gasto por categorías">
+      <svg viewBox="0 0 42 42" width="112" height="112" aria-hidden="true">
+        <circle cx="21" cy="21" r="15.9155" fill="none" stroke="currentColor" class="text-surface-container-highest" stroke-width="5"></circle>
+        {%- for s in ring %}
+        <circle cx="21" cy="21" r="15.9155" fill="none" style="stroke: {{ s.key|cat_color }}" stroke-width="5"
+                stroke-dasharray="{{ [s.pct - (0.6 if ring|length > 1 else 0), 0.01]|max }} {{ 100 - [s.pct - (0.6 if ring|length > 1 else 0), 0.01]|max }}"
+                stroke-dashoffset="{{ s.offset }}" transform="rotate(-90 21 21)"></circle>
+        {%- endfor %}
+      </svg>
+    </div>
+    <div class="min-w-0">
+      {{ hero_figure("Gastado en " ~ (first|mes_nombre), total, size="md") }}
+      {%- if refunds %}<p class="font-body text-label-sm text-on-surface-variant tabular-nums pt-gutter-xs">Incluye −{{ refunds|eur }} de reembolsos.{% if refunds_fuera %} De ellos, {{ refunds_fuera|eur }} no restan de ninguna fila de abajo: son reembolsos de {{ refunds_fuera_de|join(", ") }} que superan lo gastado ahí. Por eso las filas suman más que el total.{% endif %}</p>{% endif %}
+      {%- if over %}<p class="font-body text-label-sm text-warning pt-gutter-xs">{{ over|length }} categoría{{ "" if over|length == 1 else "s" }} por encima del límite</p>{% endif %}
+    </div>
+  </div>
+{% endcall %}
+
+<section class="flex flex-col gap-gutter-sm" aria-labelledby="cat-lista">
+  {{ section_title("Por categoría", id="cat-lista") }}
+  <ul class="list bg-surface-container rounded-lg divide-y divide-outline-variant border border-outline-variant overflow-hidden" data-stagger>
+    {%- for c in cats %}
+    <li class="list-row">
+      <a href="/categorias/{{ c.key }}?mes={{ mes_q }}" data-sheet class="list-row-inner px-gutter-lg py-gutter-md min-h-[64px] flex flex-col gap-gutter-sm justify-center" data-press>
+        <div class="flex items-center justify-between gap-gutter-md">
+          <div class="flex items-center gap-gutter-md min-w-0">
+            <div class="w-10 h-10 rounded-md bg-surface-container-high flex items-center justify-center shrink-0" style="color: {{ c.key|cat_color }}">
+              <span class="material-symbols-outlined" aria-hidden="true">{{ c.icon }}</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <span class="font-body text-title-md text-on-surface truncate">{{ c.name }}</span>
+              <span class="font-body text-label-sm text-on-surface-variant tabular-nums truncate">
+                {%- if c.spent_cents %}{{ c.share_pct }} % · {{ c.count }} movimiento{{ "" if c.count == 1 else "s" }}{% else %}Sin gasto {{ "este mes" if es_actual else "en " ~ (first|mes_nombre) }}{% endif -%}
+              </span>
+            </div>
+          </div>
+          <span class="font-body text-title-md tabular-nums shrink-0 {{ 'text-warning' if c.over else 'text-on-surface' }}">{{ c.spent_cents|eur }}</span>
+        </div>
+        {%- if c.monthly_limit_cents %}
+        <div class="flex flex-col gap-gutter-xs">
+          {{ progress_bar(c.spent_cents, c.monthly_limit_cents, tone="auto", size="sm", label="Límite de " ~ c.name) }}
+          <span class="font-body text-label-sm tabular-nums {{ 'text-warning' if c.over else 'text-on-surface-variant' }}">
+            {%- if c.over %}Te has pasado {{ (-c.remaining_cents)|eur }} del límite de {{ c.monthly_limit_cents|eur_short }}{% else %}Quedan {{ c.remaining_cents|eur }} de {{ c.monthly_limit_cents|eur_short }}{% endif -%}
+          </span>
+        </div>
+        {%- endif %}
+      </a>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{% endblock %}

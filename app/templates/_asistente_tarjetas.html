@@ -1,0 +1,69 @@
+{# Tarjetas de propuestas del asistente (app/assistant_actions.py).
+   tarjetas(cards, save_all): `cards` = lista de actions.get(id); `save_all` = ids separados por
+   comas para «Guardar todo» ('' = sin botón). Se usa desde asistente.html y, suelta, desde la
+   ruta /asistente/preguntar (respuesta JSON del chat). Los estilos están en asistente.html. #}
+{% macro tarjeta(p) -%}
+{%- set icono = {"pendiente": "edit_note", "guardada": "check_circle", "cancelada": "cancel", "caducada": "schedule",
+                 "deshecha": "undo", "fallida": "error"} -%}
+<article class="asistente-tarjeta{% if p.destructive %} asistente-tarjeta--borra{% endif %}" data-estado="{{ p.state }}"
+         data-propuesta="{{ p.id }}" aria-label="Propuesta: {{ p.title }}">
+  <div class="asistente-tarjeta-cabecera">
+    <span class="material-symbols-outlined asistente-tarjeta-icono" aria-hidden="true">{{ "delete" if p.destructive and p.state == "pendiente" else icono.get(p.state, "edit_note") }}</span>
+    <h3 class="asistente-tarjeta-titulo">{{ p.title }}</h3>
+  </div>
+  <ul class="asistente-tarjeta-lineas">
+    {%- for line in p.lines %}
+    <li>{{ line }}</li>
+    {%- endfor %}
+  </ul>
+  {%- if p.state == "pendiente" %}
+  <div class="asistente-tarjeta-botones">
+    <form method="post" action="/asistente/propuesta/{{ p.id }}/guardar" data-asistente-accion
+          {%- if p.destructive %} data-confirm="¿{{ p.title }}?" data-confirm-text="No se puede deshacer." data-confirm-action="Eliminar" data-confirm-tone="danger"{% endif %}>
+      <button type="submit" class="btn btn--small {{ 'btn--danger' if p.destructive else 'btn--primary' }}" data-press>{{ "Eliminar" if p.destructive else "Guardar" }}</button>
+    </form>
+    <form method="post" action="/asistente/propuesta/{{ p.id }}/cancelar" data-asistente-accion>
+      <button type="submit" class="btn btn--small btn--secondary" data-press>Cancelar</button>
+    </form>
+  </div>
+  {%- elif p.state == "guardada" %}
+  <div class="asistente-tarjeta-estado asistente-tarjeta-estado--ok">
+    <span>{{ "Eliminado" if p.destructive else "Guardado" }}</span>
+    {%- if p.result.link %}
+    <a class="asistente-enlace text-link" href="{{ p.result.link }}">{{ p.result.link_label or "Ver" }}</a>
+    {%- endif %}
+    {%- if p.can_undo %}
+    <form method="post" action="/asistente/propuesta/{{ p.id }}/deshacer" class="asistente-tarjeta-deshacer" data-asistente-accion>
+      <button type="submit" class="btn btn--small btn--ghost" data-press>Deshacer</button>
+    </form>
+    {%- endif %}
+  </div>
+  {%- if p.result.note %}<p class="asistente-tarjeta-nota">{{ p.result.note }}</p>{% endif %}
+  {%- elif p.state == "cancelada" %}
+  <p class="asistente-tarjeta-estado">Cancelada: no se ha guardado nada.</p>
+  {%- elif p.state == "caducada" %}
+  <p class="asistente-tarjeta-estado asistente-tarjeta-estado--aviso">Caducada sin guardar. Si la quieres, pídemela otra vez.</p>
+  {%- elif p.state == "deshecha" %}
+  <p class="asistente-tarjeta-estado">Deshecho: ha vuelto a como estaba.</p>
+  {%- else %}
+  <p class="asistente-tarjeta-estado asistente-tarjeta-estado--error">No se ha guardado. {{ p.error or "" }}</p>
+  {%- endif %}
+</article>
+{%- endmacro %}
+
+{% macro tarjetas(cards, save_all="") -%}
+<div class="asistente-tarjetas" data-asistente-tarjetas>
+  {%- for p in cards %}
+  {{ tarjeta(p) }}
+  {%- endfor %}
+  {%- if save_all %}
+  <form method="post" action="/asistente/propuestas/guardar-todo" class="asistente-tarjetas-todo" data-asistente-accion>
+    <input type="hidden" name="ids" value="{{ save_all }}">
+    <button type="submit" class="btn btn--small btn--primary" data-press>Guardar todo</button>
+    {%- if cards | selectattr("own_tap") | selectattr("state", "equalto", "pendiente") | list %}
+    <span class="asistente-tarjeta-nota">Lo que elimina algo o cambia saldos, importes o el reparto se confirma aparte.</span>
+    {%- endif %}
+  </form>
+  {%- endif %}
+</div>
+{%- endmacro %}

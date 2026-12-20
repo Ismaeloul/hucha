@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, alert, field, icon %}
+{% set tab = "" %}
+{% set title = "Código de Swile" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+<style>
+  .swile-ref { font-family: ui-monospace, monospace; font-size: 13px; word-break: break-all; user-select: all; }
+</style>
+{{ page_header("Conexión con Swile", "Código de un solo uso", back_href="/swile") }}
+
+<p class="font-body text-body-md text-on-surface-variant">
+  Swile pide un código para terminar de entrar.
+  {%- if channel_label %} Lo has pedido por {{ channel_label }}.{% else %} Lo normal es que te llegue por correo; mira también el SMS.{% endif %}
+  Escríbelo aquí. Tienes unos 10 minutos; si se pasan, hay que empezar otra vez.
+</p>
+
+{%- if notice %}{{ alert(notice, "mint") }}{% endif %}
+{%- if error %}
+{{ alert(error) }}
+{%- if error_ref %}
+<p class="font-body text-label-lg text-on-surface-variant">Código para el desarrollador: <span class="swile-ref text-on-surface">{{ error_ref }}</span></p>
+{%- endif %}
+{%- endif %}
+
+<form method="post" action="/swile/codigo" class="flex flex-col gap-gutter-md" data-follow>
+  <input type="hidden" name="ticket" value="{{ ticket }}">
+  {{ field("Código de Swile", "code", "", inputmode="numeric", required=True,
+           attrs='autocomplete="one-time-code" maxlength="12" autofocus') }}
+  <button type="submit" class="btn btn--primary w-full" data-press>{{ icon("check") }}<span>Terminar de conectar</span></button>
+</form>
+
+{%- if channels %}
+<section class="flex flex-col gap-gutter-sm" aria-labelledby="sw-canal">
+  <h2 id="sw-canal" class="font-body text-label-lg text-on-surface-variant">¿No te llega? Pídelo por otro medio</h2>
+  <form method="post" action="/swile/codigo" class="flex flex-wrap gap-gutter-sm">
+    <input type="hidden" name="ticket" value="{{ ticket }}">
+    {%- for value, label in channels %}
+    <button type="submit" name="channel" value="{{ value }}" class="btn btn--secondary btn--small" data-press><span>Por {{ label }}</span></button>
+    {%- endfor %}
+  </form>
+  <p class="font-body text-label-sm text-on-surface-variant">Cada vez que lo pides, Swile manda uno nuevo. No lo pidas muchas veces seguidas.</p>
+</section>
+{%- endif %}
+
+<a href="/swile" class="btn btn--ghost w-full" data-press><span>Cancelar</span></a>
+<div class="pb-gutter-xl"></div>
+{% endblock %}

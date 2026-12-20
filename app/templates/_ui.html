@@ -1,0 +1,376 @@
+{#
+  Hucha · macros de interfaz (lenguaje visual de las maquetas de Stitch).
+
+  Uso:  {% from "_ui.html" import page_header, card, list, list_row %}
+
+  Se importan SIN contexto: todo lo que necesitan se les pasa como argumento.
+  Las que dicen "bloque" se usan con call:  {% call card() %} ... {% endcall %}
+  El parámetro attrs es HTML literal que se añade a la etiqueta principal
+  (p. ej. attrs='data-stagger id="lista"'); class añade clases de Tailwind.
+#}
+
+{%- set _input = "w-full min-h-[48px] bg-surface-container-low border border-outline-variant rounded-lg px-gutter-md py-gutter-sm font-body text-[16px] leading-[22px] text-on-surface placeholder:text-outline focus:border-primary focus:ring-0 transition-colors duration-state-change ease-state-change" -%}
+{%- set _label = "font-body text-label-lg text-on-surface" -%}
+
+{# ───────── icono de Material Symbols ───────── #}
+{% macro icon(name, fill=False, class="") -%}
+<span class="material-symbols-outlined {{ class }}"{% if fill %} style="font-variation-settings: 'FILL' 1;"{% endif %} aria-hidden="true">{{ name }}</span>
+{%- endmacro %}
+
+{# ───────── chip «Datos de ejemplo» (solo si quedan datos de ejemplo) ───────── #}
+{% macro demo_chip() -%}
+{% if hucha_demo() %}<a href="/ajustes" class="demo-chip" title="Estás viendo datos de ejemplo. Se borran desde Ajustes.">Datos de ejemplo</a>{% endif %}
+{%- endmacro %}
+
+{# ───────── píldora pequeña de estado ─────────  tone: neutral | mint | warning | error #}
+{% macro badge(text, tone="neutral", class="") -%}
+{%- set tones = {
+  "neutral": "text-on-surface-variant bg-surface-container-high",
+  "mint": "text-primary bg-secondary-container",
+  "warning": "text-on-warning-container bg-warning-container",
+  "error": "text-on-error-container bg-error-container",
+} -%}
+<span class="font-body text-label-sm px-gutter-sm py-gutter-xs rounded-full shrink-0 whitespace-nowrap {{ tones.get(tone, tones['neutral']) }} {{ class }}">{{ text }}</span>
+{%- endmacro %}
+
+{# ───────── cabecera de pantalla ─────────
+   eyebrow: línea pequeña sobre el título. back_href: flecha de volver (pantallas depth 1).
+   actions: lista de dicts {icon, label, href, sheet (bool)} -> botones redondos a la derecha.
+   gear: True/False fuerza el engranaje de Ajustes; por defecto sale si no hay back_href.
+   Con call, el bloque se pinta a la derecha, antes de las acciones. #}
+{% macro page_header(eyebrow, title, back_href=None, actions=None, gear=None) %}
+<header class="page-header pt-gutter-xl pb-gutter-xs flex items-center gap-gutter-md">
+  {%- if back_href %}
+  <a href="{{ back_href }}" data-back aria-label="Volver" class="icon-btn shrink-0" data-press>{{ icon("arrow_back") }}</a>
+  {%- endif %}
+  <div class="flex flex-col gap-gutter-xs min-w-0 flex-1">
+    <div class="flex items-center gap-gutter-sm min-w-0 min-h-[20px]">
+      {%- if eyebrow %}<span class="font-body text-label-sm text-on-surface-variant truncate">{{ eyebrow }}</span>{% endif %}
+      {{ demo_chip() }}
+    </div>
+    <h1 class="font-headline {{ 'text-headline-md' if back_href else 'text-headline-lg' }} text-on-surface truncate">{{ title }}</h1>
+  </div>
+  <div class="flex items-center gap-gutter-sm shrink-0">
+    {%- if caller %}{{ caller() }}{% endif %}
+    {%- for a in actions or [] %}
+    <a href="{{ a.href }}"{% if a.sheet %} data-sheet{% endif %} aria-label="{{ a.label }}" class="icon-btn" data-press>{{ icon(a.icon) }}</a>
+    {%- endfor %}
+    {%- if gear or (gear is none and not back_href) %}
+    <a href="/ajustes" aria-label="Ajustes" class="icon-btn" data-press>{{ icon("settings") }}</a>
+    {%- endif %}
+  </div>
+</header>
+{% endmacro %}
+
+{# ───────── cabecera de formulario / hoja ─────────
+   Página suelta: flecha de volver (back_href) + título. Dentro de una hoja: título + botón de cerrar. #}
+{% macro sheet_header(title, subtitle=None, back_href=None) %}
+<header class="sheet-header pt-gutter-xl pb-gutter-xs flex items-center gap-gutter-md">
+  {%- if back_href %}
+  <a href="{{ back_href }}" data-back data-sheet-hide aria-label="Volver" class="icon-btn shrink-0" data-press>{{ icon("arrow_back") }}</a>
+  {%- endif %}
+  <div class="flex flex-col min-w-0 flex-1">
+    {%- if subtitle %}<span class="font-body text-label-sm text-on-surface-variant truncate">{{ subtitle }}</span>{% endif %}
+    <h1 data-sheet-title class="font-headline text-headline-md text-on-surface truncate">{{ title }}</h1>
+  </div>
+  <button type="button" data-sheet-close data-sheet-only aria-label="Cerrar" class="icon-btn shrink-0" data-press>{{ icon("close") }}</button>
+</header>
+{% endmacro %}
+
+{# ───────── título de sección con enlace opcional ───────── #}
+{% macro section_title(title, link_label=None, link_href=None, link_sheet=None, id=None) %}
+<div class="flex items-center justify-between gap-gutter-md min-h-[28px]">
+  <h2{% if id %} id="{{ id }}"{% endif %} class="font-body text-title-md text-on-surface">{{ title }}</h2>
+  {%- if link_label and (link_href or link_sheet) %}
+  <a href="{{ link_href or link_sheet }}"{% if link_sheet %} data-sheet="{{ link_sheet }}"{% endif %} class="text-link font-body text-label-lg text-primary">{{ link_label }}</a>
+  {%- endif %}
+</div>
+{% endmacro %}
+
+{# ───────── tarjeta (bloque) ─────────
+   tone: default | low | lowest | high | mint | warning | error.  pad: none | sm | md | lg.
+   href -> la tarjeta entera es un enlace; sheet="/url" -> abre esa URL en una hoja. #}
+{% macro card(tone="default", href=None, sheet=None, pad="lg", class="", attrs="") %}
+{%- set tones = {
+  "default": "bg-surface-container border-outline-variant",
+  "low": "bg-surface-container-low border-outline-variant",
+  "lowest": "bg-surface-container-lowest border-outline-variant",
+  "high": "bg-surface-container-high border-outline-variant",
+  "mint": "bg-secondary-container border-transparent",
+  "warning": "bg-warning-container border-transparent",
+  "error": "bg-error-container border-transparent",
+} -%}
+{%- set pads = {"none": "", "sm": "p-gutter-md", "md": "p-gutter-lg", "lg": "p-gutter-xl"} -%}
+{%- set cls = "card rounded-xl border flex flex-col gap-gutter-md " ~ tones.get(tone, tones["default"]) ~ " " ~ pads.get(pad, pads["lg"]) ~ " " ~ class -%}
+{%- if href or sheet %}
+<a href="{{ href or sheet }}"{% if sheet %} data-sheet="{{ sheet }}"{% endif %} class="{{ cls }} card--link" data-press {{ attrs|safe }}>{{ caller() }}</a>
+{%- else %}
+<div class="{{ cls }}" {{ attrs|safe }}>{{ caller() }}</div>
+{%- endif %}
+{% endmacro %}
+
+{# ───────── cifra protagonista ─────────
+   cents -> se formatea en euros (signed=True añade + o -); text la sustituye por un texto ya hecho.
+   tone: default | primary | warning | error | muted.  size: sm | md | lg | xl.
+   countup anima la cifra al entrar. Con call, el bloque se pinta debajo. #}
+{% macro hero_figure(label, cents=None, text=None, tone="default", hint=None, countup=True, size="lg", signed=False) %}
+{%- set tones = {"default": "text-on-surface", "primary": "text-primary", "warning": "text-warning", "error": "text-error", "muted": "text-on-surface-variant"} -%}
+{%- set sizes = {"sm": "text-headline-md", "md": "text-headline-lg", "lg": "text-display-lg-mobile", "xl": "text-display-lg"} -%}
+<div class="flex flex-col gap-gutter-xs min-w-0">
+  <span class="font-body text-label-lg text-on-surface-variant">{{ label }}</span>
+  <p class="font-headline {{ sizes.get(size, sizes['lg']) }} {{ tones.get(tone, tones['default']) }} tabular-nums"{% if countup %} data-countup{% endif %}>
+    {%- if text is not none %}{{ text }}{% elif signed %}{{ cents|eur_signed }}{% else %}{{ cents|eur }}{% endif -%}
+  </p>
+  {%- if hint %}<span class="font-body text-label-sm text-on-surface-variant tabular-nums">{{ hint }}</span>{% endif %}
+  {%- if caller %}{{ caller() }}{% endif %}
+</div>
+{% endmacro %}
+
+{# ───────── dato secundario en cajita ─────────  tone: default | primary | warning | error #}
+{% macro stat(label, value, hint=None, tone="default", icon=None, class="") %}
+{%- set tones = {"default": "text-on-surface", "primary": "text-primary", "warning": "text-warning", "error": "text-error"} -%}
+<div class="bg-surface-container-low rounded-lg p-gutter-md border border-outline-variant flex flex-col gap-gutter-xs min-w-0 {{ class }}">
+  <span class="font-body text-label-sm text-on-surface-variant flex items-center gap-gutter-xs">
+    {%- if icon %}<span class="material-symbols-outlined text-[16px]" aria-hidden="true">{{ icon }}</span>{% endif %}{{ label }}</span>
+  <span class="font-headline text-headline-md {{ tones.get(tone, tones['default']) }} tabular-nums truncate">{{ value }}</span>
+  {%- if hint %}<span class="font-body text-label-sm text-on-surface-variant tabular-nums">{{ hint }}</span>{% endif %}
+</div>
+{% endmacro %}
+
+{# ───────── lista agrupada (bloque) con list_row dentro ───────── #}
+{% macro list(label=None, stagger=False, class="", attrs="") %}
+<ul class="list bg-surface-container rounded-lg divide-y divide-outline-variant border border-outline-variant overflow-hidden {{ class }}"{% if label %} aria-label="{{ label }}"{% endif %}{% if stagger %} data-stagger{% endif %} {{ attrs|safe }}>
+  {{- caller() -}}
+</ul>
+{% endmacro %}
+
+{# ───────── fila de lista ─────────
+   icon: Material Symbol en una baldosa (icon_color = color CSS de theme.css para teñirlo: "var(--c-primary)" o key|cat_color; nunca un color escrito a mano).
+   amount_cents + sign: "auto" (positivo en menta con +, negativo normal), "none" (sin signo), "plain" (tal cual).
+   amount: texto ya formateado que sustituye a amount_cents.  amount_tone: primary | warning | error | muted.
+   muted: fila apagada (traspasos).  badge: píldora junto al título.  chevron: flecha a la derecha.
+   href / sheet: toda la fila es un enlace o abre una hoja.
+   Con call, el bloque se pinta a la derecha (antes del importe): NO lo combines con href/sheet si
+   metes botones o formularios dentro. #}
+{% macro list_row(title, subtitle=None, icon=None, amount_cents=None, amount=None, sign="auto", href=None, sheet=None,
+                  muted=False, icon_color=None, badge=None, chevron=False, amount_tone=None, class="", attrs="") %}
+{%- set inner = "list-row-inner px-gutter-lg py-gutter-md min-h-[64px] flex items-center justify-between gap-gutter-md" -%}
+{%- set amount_tones = {"primary": "text-primary", "warning": "text-warning", "error": "text-error", "muted": "text-outline"} -%}
+<li class="list-row {{ 'bg-surface-container-low' if muted }} {{ class }}" {{ attrs|safe }}>
+  {%- if href or sheet %}
+  <a href="{{ href or sheet }}"{% if sheet %} data-sheet="{{ sheet }}"{% endif %} class="{{ inner }}" data-press>
+  {%- else %}
+  <div class="{{ inner }}">
+  {%- endif %}
+    <div class="flex items-center gap-gutter-md min-w-0">
+      {%- if icon %}
+      <div class="w-10 h-10 rounded-md bg-surface-container-high flex items-center justify-center shrink-0"{% if icon_color %} style="color: {{ icon_color }}"{% endif %}>
+        <span class="material-symbols-outlined{% if not icon_color %} {{ 'text-outline' if muted else 'text-on-surface-variant' }}{% endif %}" aria-hidden="true">{{ icon }}</span>
+      </div>
+      {%- endif %}
+      <div class="flex flex-col min-w-0">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <span class="font-body text-title-md {{ 'text-on-surface-variant' if muted else 'text-on-surface' }} truncate">{{ title }}</span>
+          {%- if badge %}<span class="font-body text-label-sm px-gutter-sm py-gutter-xs rounded-full shrink-0 whitespace-nowrap text-on-surface-variant bg-surface-container-high">{{ badge }}</span>{% endif %}
+        </div>
+        {%- if subtitle %}<span class="font-body text-label-sm {{ 'text-outline' if muted else 'text-on-surface-variant' }} truncate tabular-nums">{{ subtitle }}</span>{% endif %}
+      </div>
+    </div>
+    <div class="flex items-center gap-gutter-sm shrink-0">
+      {%- if caller %}{{ caller() }}{% endif %}
+      {%- if amount is not none or amount_cents is not none %}
+      {%- if amount_tone %}{% set tone = amount_tones.get(amount_tone, "text-on-surface") %}
+      {%- elif muted %}{% set tone = "text-outline" %}
+      {%- elif sign == "auto" and amount_cents is not none and amount_cents > 0 %}{% set tone = "text-primary" %}
+      {%- else %}{% set tone = "text-on-surface" %}{% endif %}
+      <span class="font-body text-title-md tabular-nums {{ tone }}">
+        {%- if amount is not none %}{{ amount }}
+        {%- elif muted or sign == "none" %}{{ amount_cents|abs|eur }}
+        {%- elif sign == "auto" %}{{ amount_cents|eur_signed }}
+        {%- else %}{{ amount_cents|eur }}{% endif -%}
+      </span>
+      {%- endif %}
+      {%- if chevron %}<span class="material-symbols-outlined text-on-surface-variant" aria-hidden="true">chevron_right</span>{% endif %}
+    </div>
+  {%- if href or sheet %}
+  </a>
+  {%- else %}
+  </div>
+  {%- endif %}
+</li>
+{% endmacro %}
+
+{# ───────── chips ─────────
+   chip_group (bloque): fila de chips con scroll horizontal (wrap=True para que salten de línea).
+     target="#selector" activa el filtrado en cliente: los chips <button data-chip="valor"> muestran
+     solo los elementos de target cuyo data-chip-match contiene ese valor ("*" = todos).
+   chip:  href -> enlace (filtro en servidor; navega sustituyendo el historial y sin mover el scroll)
+          name -> radio dentro de un formulario (value)
+          si no -> botón de filtro en cliente (value; por defecto la etiqueta) #}
+{% macro chip_group(label=None, target=None, wrap=False, class="") %}
+<div class="chips {{ 'chips--wrap' if wrap else 'no-scrollbar' }} {{ class }}" role="group"{% if label %} aria-label="{{ label }}"{% endif %} data-chips{% if target %} data-chips-target="{{ target }}"{% endif %}>
+  {{- caller() -}}
+</div>
+{% endmacro %}
+
+{% macro chip(label, href=None, active=False, value=None, icon=None, name=None, attrs="") %}
+{%- set content %}{% if icon %}<span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span>{% endif %}<span>{{ label }}</span>{% endset -%}
+{%- if name %}
+<label class="chip"><input type="radio" name="{{ name }}" value="{{ value if value is not none else label }}" class="visually-hidden"{% if active %} checked{% endif %} {{ attrs|safe }}>{{ content }}</label>
+{%- elif href is not none %}
+<a href="{{ href }}" class="chip" data-nav="replace"{% if active %} aria-current="true"{% endif %} {{ attrs|safe }}>{{ content }}</a>
+{%- else %}
+<button type="button" class="chip" data-chip="{{ value if value is not none else label }}" aria-pressed="{{ 'true' if active else 'false' }}" {{ attrs|safe }}>{{ content }}</button>
+{%- endif %}
+{% endmacro %}
+
+{# ───────── botones ─────────
+   href -> enlace con aspecto de botón; sheet="/url" -> abre una hoja; si no, <button type=...>.
+   secondary_button: danger=True lo pinta de aviso; confirm="¿Eliminar X?" pide confirmación antes
+   (confirm_action = texto del botón de la confirmación). #}
+{% macro primary_button(label, icon=None, href=None, sheet=None, type="submit", full=True, name=None, value=None, class="", attrs="") %}
+{%- set cls = "btn btn--primary " ~ ("w-full " if full else "") ~ class -%}
+{%- set content %}{% if icon %}<span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span>{% endif %}<span>{{ label }}</span>{% endset -%}
+{%- if href or sheet %}
+<a href="{{ href or sheet }}"{% if sheet %} data-sheet="{{ sheet }}"{% endif %} class="{{ cls }}" data-press {{ attrs|safe }}>{{ content }}</a>
+{%- else %}
+<button type="{{ type }}"{% if name %} name="{{ name }}"{% endif %}{% if value is not none %} value="{{ value }}"{% endif %} class="{{ cls }}" data-press {{ attrs|safe }}>{{ content }}</button>
+{%- endif %}
+{% endmacro %}
+
+{% macro secondary_button(label, icon=None, href=None, sheet=None, type="button", full=True, danger=False, confirm=None, confirm_action=None, name=None, value=None, class="", attrs="") %}
+{%- set cls = "btn " ~ ("btn--danger " if danger else "btn--secondary ") ~ ("w-full " if full else "") ~ class -%}
+{%- set content %}{% if icon %}<span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span>{% endif %}<span>{{ label }}</span>{% endset -%}
+{%- set extra %}{% if confirm %} data-confirm="{{ confirm }}"{% if confirm_action %} data-confirm-action="{{ confirm_action }}"{% endif %}{% endif %}{% endset -%}
+{%- if href or sheet %}
+<a href="{{ href or sheet }}"{% if sheet %} data-sheet="{{ sheet }}"{% endif %} class="{{ cls }}" data-press{{ extra }} {{ attrs|safe }}>{{ content }}</a>
+{%- else %}
+<button type="{{ type }}"{% if name %} name="{{ name }}"{% endif %}{% if value is not none %} value="{{ value }}"{% endif %} class="{{ cls }}" data-press{{ extra }} {{ attrs|safe }}>{{ content }}</button>
+{%- endif %}
+{% endmacro %}
+
+{# ───────── campos de formulario ─────────
+   field: etiqueta + input + ayuda (hint) o error. suffix: texto fijo a la derecha (p. ej. "€", "%").
+   attrs: atributos extra del <input> (min, max, step, autocomplete, autofocus, data-*...). #}
+{% macro field(label, name, value="", type="text", placeholder="", hint=None, error=None, required=False, inputmode=None, id=None, suffix=None, class="", attrs="") %}
+{%- set fid = id or uid("f") -%}
+<div class="field flex flex-col gap-gutter-xs min-w-0 {{ class }}">
+  <label for="{{ fid }}" class="{{ _label }}">{{ label }}</label>
+  <div class="relative">
+    <input id="{{ fid }}" name="{{ name }}" type="{{ type }}" value="{{ value if value is not none else '' }}"
+           {%- if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if inputmode %} inputmode="{{ inputmode }}"{% endif %}{% if required %} required{% endif %}
+           {%- if error %} aria-invalid="true" aria-describedby="{{ fid }}-msg"{% elif hint %} aria-describedby="{{ fid }}-msg"{% endif %}
+           class="{{ _input }}{% if type in ('number', 'date') or inputmode %} tabular-nums{% endif %}{% if error %} border-error{% endif %}{% if suffix %} pr-10{% endif %}" {{ attrs|safe }}>
+    {%- if suffix %}<span class="absolute right-3 top-1/2 -translate-y-1/2 font-body text-body-md text-on-surface-variant pointer-events-none">{{ suffix }}</span>{% endif %}
+  </div>
+  {%- if error %}<span id="{{ fid }}-msg" class="font-body text-label-sm text-error">{{ error }}</span>
+  {%- elif hint %}<span id="{{ fid }}-msg" class="font-body text-label-sm text-on-surface-variant">{{ hint }}</span>{% endif %}
+</div>
+{% endmacro %}
+
+{# options: lista de textos, de pares (valor, etiqueta) o de dicts {value, label}. #}
+{% macro select_field(label, name, options, value=None, hint=None, error=None, id=None, class="", attrs="") %}
+{%- set fid = id or uid("f") -%}
+<div class="field flex flex-col gap-gutter-xs min-w-0 {{ class }}">
+  <label for="{{ fid }}" class="{{ _label }}">{{ label }}</label>
+  <select id="{{ fid }}" name="{{ name }}" class="{{ _input }}{% if error %} border-error{% endif %}"{% if error or hint %} aria-describedby="{{ fid }}-msg"{% endif %} {{ attrs|safe }}>
+    {%- for o in options %}
+    {%- if o is string %}{% set v, l = o, o %}{% elif o is mapping %}{% set v, l = o.value, o.label %}{% else %}{% set v, l = o[0], o[1] %}{% endif %}
+    <option value="{{ v }}"{% if value is not none and v|string == value|string %} selected{% endif %}>{{ l }}</option>
+    {%- endfor %}
+  </select>
+  {%- if error %}<span id="{{ fid }}-msg" class="font-body text-label-sm text-error">{{ error }}</span>
+  {%- elif hint %}<span id="{{ fid }}-msg" class="font-body text-label-sm text-on-surface-variant">{{ hint }}</span>{% endif %}
+</div>
+{% endmacro %}
+
+{# Grupo de radios con aspecto de botones segmentados. Funciona sin JavaScript (CSS :has).
+   options como en select_field. value: opción marcada (si no coincide ninguna, la primera).
+   cols: columnas de la rejilla. pill=True: versión compacta en píldora. #}
+{% macro option_group(label, name, options, value=None, cols=2, pill=False, hint=None, class="", attrs="") %}
+{%- set ns = namespace(found=false) -%}
+{%- for o in options %}{% set v = o if o is string else (o.value if o is mapping else o[0]) %}{% if value is not none and v|string == value|string %}{% set ns.found = true %}{% endif %}{% endfor -%}
+<fieldset class="flex flex-col gap-gutter-xs min-w-0 {{ class }}">
+  <legend class="{{ _label }} pb-gutter-xs">{{ label }}</legend>
+  <div class="grid gap-gutter-sm" style="grid-template-columns: repeat({{ cols }}, minmax(0, 1fr));">
+    {%- for o in options %}
+    {%- if o is string %}{% set v, l = o, o %}{% elif o is mapping %}{% set v, l = o.value, o.label %}{% else %}{% set v, l = o[0], o[1] %}{% endif %}
+    <label class="opcion{% if pill %} opcion--pill{% endif %}">
+      <input type="radio" name="{{ name }}" value="{{ v }}" class="visually-hidden"{% if (ns.found and v|string == value|string) or (not ns.found and loop.first) %} checked{% endif %} {{ attrs|safe }}><span>{{ l }}</span>
+    </label>
+    {%- endfor %}
+  </div>
+  {%- if hint %}<span class="font-body text-label-sm text-on-surface-variant">{{ hint }}</span>{% endif %}
+</fieldset>
+{% endmacro %}
+
+{# Interruptor: es un checkbox de verdad (envía name=value solo si está marcado). #}
+{% macro toggle(label, name, checked=False, hint=None, value="1", id=None, class="", attrs="") %}
+<label class="toggle flex items-center justify-between gap-gutter-md cursor-pointer min-h-[48px] {{ class }}">
+  <span class="flex flex-col min-w-0">
+    <span class="font-body text-title-md text-on-surface">{{ label }}</span>
+    {%- if hint %}<span class="font-body text-label-sm text-on-surface-variant">{{ hint }}</span>{% endif %}
+  </span>
+  <input{% if id %} id="{{ id }}"{% endif %} type="checkbox" name="{{ name }}" value="{{ value }}" class="switch-input visually-hidden"{% if checked %} checked{% endif %} {{ attrs|safe }}>
+  <span class="switch" aria-hidden="true"></span>
+</label>
+{% endmacro %}
+
+{# Importe grande y centrado. Envía texto ("12,50"): léelo en el servidor con parse_cents. #}
+{% macro amount_input(name, value="", label="Importe", currency="€", required=True, autofocus=False, hint=None, error=None, id=None, attrs="") %}
+{%- set fid = id or uid("f") -%}
+<div class="flex flex-col items-center gap-gutter-xs">
+  <label for="{{ fid }}" class="font-body text-label-lg text-on-surface-variant">{{ label }}</label>
+  <div class="amount-input{% if error %} amount-input--error{% endif %}">
+    <input id="{{ fid }}" name="{{ name }}" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="{{ value if value is not none else '' }}"
+           class="amount-input-field" data-amount{% if required %} required{% endif %}{% if autofocus %} autofocus{% endif %}{% if error %} aria-invalid="true"{% endif %}{% if error or hint %} aria-describedby="{{ fid }}-msg"{% endif %} {{ attrs|safe }}>
+    <span class="amount-input-currency" aria-hidden="true">{{ currency }}</span>
+  </div>
+  {%- if error %}<span id="{{ fid }}-msg" class="font-body text-label-sm text-error">{{ error }}</span>
+  {%- elif hint %}<span id="{{ fid }}-msg" class="font-body text-label-sm text-on-surface-variant text-center">{{ hint }}</span>{% endif %}
+</div>
+{% endmacro %}
+
+{# Aviso dentro de un formulario o de una pantalla. tone: error | warning | mint | neutral #}
+{% macro alert(text, tone="error", icon=None) %}
+{%- set tones = {
+  "error": ("bg-error-container text-on-error-container", "error"),
+  "warning": ("bg-warning-container text-on-warning-container", "warning"),
+  "mint": ("bg-secondary-container text-on-secondary-container", "info"),
+  "neutral": ("bg-surface-container-high text-on-surface-variant", "info"),
+} -%}
+{%- set t = tones.get(tone, tones["error"]) -%}
+<p{% if tone == "error" %} role="alert"{% endif %} class="{{ t[0] }} rounded-lg px-gutter-md py-gutter-sm font-body text-body-md flex items-start gap-gutter-sm">
+  <span class="material-symbols-outlined text-[20px] shrink-0 mt-[1px]" aria-hidden="true">{{ icon or t[1] }}</span>
+  <span class="min-w-0">{{ text }}</span>
+</p>
+{% endmacro %}
+
+{# Barra de progreso. tone: primary | warning | error | auto (ámbar desde el 80 %, rojo desde el 100 %). #}
+{% macro progress_bar(value, max=100, tone="primary", label=None, size="md", class="") %}
+{%- set pct = (100 * value / max) if max else 0 -%}
+{%- set pct = 0 if pct < 0 else (100 if pct > 100 else pct) -%}
+{%- if tone == "auto" %}{% set tone = "error" if (max and value >= max) else ("warning" if pct >= 80 else "primary") %}{% endif -%}
+{%- set tones = {"primary": "bg-primary", "warning": "bg-warning", "error": "bg-error", "muted": "bg-outline"} -%}
+<div class="progress-track {{ 'h-1.5' if size == 'sm' else ('h-3' if size == 'lg' else 'h-2') }} rounded-full bg-surface-container-highest overflow-hidden {{ class }}" role="progressbar" aria-valuemin="0" aria-valuemax="{{ max }}" aria-valuenow="{{ value }}"{% if label %} aria-label="{{ label }}"{% endif %}>
+  <div class="progress-fill h-full rounded-full {{ tones.get(tone, tones['primary']) }}" style="width: {{ pct|round(1) }}%"></div>
+</div>
+{% endmacro %}
+
+{# Estado vacío. Acción opcional: action_label + action_href (navega) o action_sheet (abre hoja).
+   Con call, el bloque se pinta debajo. #}
+{% macro empty_state(icon, title, text=None, action_label=None, action_href=None, action_sheet=None) %}
+<div class="empty-state bg-surface-container rounded-xl border border-outline-variant px-gutter-xl py-section flex flex-col items-center text-center gap-gutter-md">
+  <div class="w-14 h-14 rounded-full bg-secondary-container text-primary flex items-center justify-center">
+    <span class="material-symbols-outlined text-[28px]" aria-hidden="true">{{ icon }}</span>
+  </div>
+  <div class="flex flex-col gap-gutter-xs">
+    <h2 class="font-headline text-headline-md text-on-surface">{{ title }}</h2>
+    {%- if text %}<p class="font-body text-body-md text-on-surface-variant">{{ text }}</p>{% endif %}
+  </div>
+  {%- if action_label and (action_href or action_sheet) %}
+  <a href="{{ action_href or action_sheet }}"{% if action_sheet %} data-sheet="{{ action_sheet }}"{% endif %} class="btn btn--primary" data-press><span>{{ action_label }}</span></a>
+  {%- endif %}
+  {%- if caller %}{{ caller() }}{% endif %}
+</div>
+{% endmacro %}

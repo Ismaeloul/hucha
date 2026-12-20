@@ -1,0 +1,41 @@
+manifestVersion: 1
+id: ismaeloul-hucha
+category: finance
+icon: "https://raw.githubusercontent.com/Ismaeloul/umbrel-app-store/main/ismaeloul-hucha/icon.svg"
+name: Hucha
+version: "0.1.0"
+tagline: Tu ahorro y tus gastos, con tus cuentas conectadas y un asistente
+description: >-
+  Hucha es una app personal de ahorro. Conecta tus cuentas del banco y tu
+  tarjeta de comida, ordena los movimientos por categorías y te enseña cuánto
+  gastas, cuánto ahorras y qué pagos vienen.
+
+  Lleva las libretas de ahorro, las suscripciones y las compras a plazos, el
+  reparto del mes y un resumen por semana y por día.
+
+  Con tu clave de Claude, categoriza los comercios (buscándolos en internet si
+  hace falta) y tiene un asistente que responde con tus cifras y prepara
+  cambios que tú confirmas con un toque.
+
+  Tiene su propia contraseña y solo funciona por https: se abre a través de
+  Tailscale (tailscale serve), no desde umbrel.local. El código para crear la
+  contraseña la primera vez sale en el registro de la app.
+
+  Pensada para el móvil, con tema claro y oscuro. Hace una copia de seguridad
+  cada día en su carpeta de datos.
+
+releaseNotes: >-
+  0.1.0: primera versión para Umbrel.
+
+developer: Ismaeloul
+website: https://github.com/Ismaeloul/umbrel-app-store
+dependencies: []
+repo: https://github.com/Ismaeloul/umbrel-app-store
+support: https://github.com/Ismaeloul/umbrel-app-store/issues
+port: 7801
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: Ismaeloul
+submission: https://github.com/Ismaeloul/umbrel-app-store

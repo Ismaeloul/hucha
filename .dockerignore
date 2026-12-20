@@ -1,0 +1,22 @@
+# Lista BLANCA: al contexto de `docker build` solo entra lo que se nombra aquí abajo.
+# (.gitignore no vale para Docker: sin este fichero, un `COPY . .` hecho desde la carpeta de
+# trabajo metería en la imagen data/ con la base de datos real, la clave del banco
+# (enablebanking.pem), la sesión de Swile, el código inicial y todas las copias.)
+*
+!app/
+!requirements.txt
+
+# Y aun dentro de lo permitido, nunca nada de esto:
+**/__pycache__/
+**/*.pyc
+**/*.db
+**/*.db-*
+**/*.db.*
+**/*.sqlite*
+**/*.pem
+**/*.key
+**/swile-sesion.json*
+**/codigo-inicial.txt
+**/copias/
+**/.env
+**/.env.*

@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, card, hero_figure, primary_button, section_title, empty_state, badge, chip_group, chip, alert %}
+{% set tab = "suscripciones" %}
+{% set title = "Pagos mensuales" %}
+{% set depth = 0 %}
+{% block view %}
+{{ page_header("Gastos fijos", "Pagos mensuales") }}
+
+{%- set n_subs = subs|length %}
+{%- set n_cuotas = plazos.month_count %}
+{% call card() %}
+  {% call hero_figure("Este mes pagas", total_month, tone="primary" if total_month < 0 else "default", size="md") %}
+    <span class="font-body text-label-sm text-on-surface-variant">Suscripciones más cuotas de compras a plazos</span>
+  {% endcall %}
+  <dl class="rounded-lg border border-outline-variant divide-y divide-outline-variant bg-surface-container-low">
+    <div class="px-gutter-md py-gutter-sm flex items-center gap-gutter-md">
+      <span class="material-symbols-outlined text-on-surface-variant shrink-0" aria-hidden="true">autorenew</span>
+      <dt class="flex flex-col min-w-0 flex-1">
+        <span class="font-body text-label-lg text-on-surface">Suscripciones</span>
+        <span class="font-body text-label-sm text-on-surface-variant tabular-nums">
+          {%- if not n_subs %}Ninguna apuntada{% else %}{{ n_subs }} activa{{ "" if n_subs == 1 else "s" }}{% if trial_count %} · {{ trial_count }} en prueba gratis{% endif %} · al año {{ total_year|eur }}{% endif -%}
+        </span>
+        {%- if first_charges %}
+        <span class="font-body text-label-sm text-on-surface-variant tabular-nums">Incluye el primer cobro de {{ first_charges|map(attribute="name")|join(", ") }} tras la prueba gratis ({{ first_charge_cents|eur }})</span>
+        {%- endif %}
+      </dt>
+      <dd class="font-headline text-title-md {{ 'text-primary' if subs_month < 0 else 'text-on-surface' }} tabular-nums shrink-0">{{ subs_month|eur }}</dd>
+    </div>
+    <div class="px-gutter-md py-gutter-sm flex items-center gap-gutter-md">
+      <span class="material-symbols-outlined text-on-surface-variant shrink-0" aria-hidden="true">event_repeat</span>
+      <dt class="flex flex-col min-w-0 flex-1">
+        <span class="font-body text-label-lg text-on-surface">Cuotas a plazos</span>
+        <span class="font-body text-label-sm text-on-surface-variant tabular-nums">
+          {%- if not plazos.active %}Ninguna compra a plazos
+          {%- elif not n_cuotas %}Ninguna cuota en {{ today|mes_nombre }}
+          {%- else %}{{ n_cuotas }} cuota{{ "" if n_cuotas == 1 else "s" }} en {{ today|mes_nombre }}
+            {%- if plazos.month_paid_cents and plazos.month_paid_cents == plazos.month_cents %} · ya pagada{{ "" if n_cuotas == 1 else "s" }}
+            {%- elif plazos.month_paid_cents %} · ya pagados {{ plazos.month_paid_cents|eur }}{% endif %}
+          {%- endif -%}
+        </span>
+      </dt>
+      <dd class="font-headline text-title-md text-on-surface tabular-nums shrink-0">{{ plazos.month_cents|eur }}</dd>
+    </div>
+  </dl>
+  {%- if total_received > 0 %}
+  <div class="bg-secondary-container rounded-lg px-gutter-md py-gutter-sm flex items-center gap-gutter-sm">
+    <span class="material-symbols-outlined text-primary shrink-0" aria-hidden="true">group</span>
+    <p class="font-body text-body-md text-on-secondary-container min-w-0">
+      Recibes <strong class="font-semibold text-primary tabular-nums">{{ total_received|eur }} al mes</strong> por compartir; ya está descontado
+    </p>
+  </div>
+  {%- endif %}
+  {%- if has_foreign %}
+  <p class="font-body text-label-sm text-outline tabular-nums">
+    {%- if fetched %}Cambio actualizado {{ "hoy" if fetched.date() == today else "el " ~ fetched.date()|fecha_corta }} a las {{ fetched.strftime("%H:%M") }}{% else %}Sin tipo de cambio guardado{% endif -%}
+  </p>
+  {%- endif %}
+{% endcall %}
+
+{%- if missing_fx %}
+{{ alert("Falta el cambio de alguna moneda: esa suscripción no suma en el total.", tone="warning") }}
+{%- elif fx_stale %}
+{{ alert("El tipo de cambio no está al día; los importes en otras monedas pueden variar un poco.", tone="warning", icon="schedule") }}
+{%- endif %}
+
+<section aria-labelledby="lista-titulo" class="flex flex-col gap-gutter-md">
+  {{ section_title("Suscripciones", "Añadir", link_sheet="/suscripciones/nueva", id="lista-titulo") }}
+
+  {%- if not subs and plazos.active %}
+  {#- Sin suscripciones pero con compras a plazos: una línea, para que lo que sí hay (las cuotas) quepa en la primera pantalla. #}
+  <p class="font-body text-body-md text-on-surface-variant">No tienes ninguna suscripción apuntada.</p>
+  {%- elif not subs %}
+  {{ empty_state("autorenew", "Aún no has añadido ninguna", "Apunta primero la que más te cuesta. Verás cuánto pagas al mes y al año, y lo que te devuelve compartirla.", action_label="Añadir suscripción", action_sheet="/suscripciones/nueva") }}
+  {%- else %}
+  {%- if subs|length > 2 %}
+  {% call chip_group("Filtrar suscripciones", target="#susc-lista") %}
+    {{ chip("Todas", value="*", active=True) }}
+    {%- if shared_count %}{{ chip("Compartidas", value="compartida") }}{% endif %}
+    {{ chip("Revolut", value="revolut") }}
+    {{ chip("Boursobank", value="boursobank") }}
+  {% endcall %}
+  {%- endif %}
+
+  <ul id="susc-lista" class="list bg-surface-container rounded-lg divide-y divide-outline-variant border border-outline-variant overflow-hidden" data-stagger>
+    {%- for s in subs %}
+    {%- set gana = s.net_cents is not none and s.net_cents < 0 %}
+    {%- set dias = (s.next - today).days %}
+    <li class="list-row" data-chip-match="{{ s.account|lower }}{{ ' compartida' if s.shared }}">
+      {#- Sin aria-label: el nombre accesible del enlace es todo lo que se ve en la fila #}
+      <a href="/suscripciones/{{ s.id }}/editar" data-sheet class="list-row-inner px-gutter-lg py-gutter-md min-h-[72px] flex items-center gap-gutter-md" data-press>
+        <span class="visually-hidden">Editar: </span>
+        <span class="susc-fecha shrink-0" aria-hidden="true">
+          <span class="susc-fecha-dia tabular-nums">{{ s.next.day }}</span>
+          <span class="susc-fecha-mes">{{ (s.next|fecha_corta).split(" ")[-1] }}</span>
+        </span>
+        <div class="flex flex-col min-w-0 flex-1 gap-[2px]">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <span class="font-body text-title-md text-on-surface truncate">{{ s.name }}</span>
+            {%- if s.shared and s.platform %}{{ badge(s.platform, "mint") }}{% endif %}
+          </div>
+          <span class="font-body text-label-sm text-on-surface-variant truncate tabular-nums">
+            {{ s.flag }} {{ s.price_cents|fmt }} {{ "€" if s.currency == "EUR" else s.currency }}
+            {%- if s.currency != "EUR" %} ≈ {{ s.eur_cents|eur if s.eur_cents is not none else "sin cambio" }}{% endif %}
+          </span>
+          <span class="font-body text-label-sm text-outline tabular-nums {{ 'whitespace-normal break-words' if s.trial else 'truncate' }}">
+            {%- if s.trial %}Gratis hasta el {{ s.trial_day|fecha_corta }}, luego {{ s.price_cents|fmt }} {{ "€" if s.currency == "EUR" else s.currency }} · {{ s.account }}
+            {%- else %}{{ "Primer cobro hoy" if dias == 0 and s.is_first_charge else ("Hoy" if dias == 0 else ("Mañana" if dias == 1 else "En " ~ dias ~ " días")) }} · {{ s.account }}{% endif %}
+            {%- if s.trial %}{% elif s.shared and s.received_cents %} · Recibes {{ s.received_cents|eur }}{% elif s.refund_pct %} · Te devuelven el {{ s.refund_pct }} %{% endif %}
+          </span>
+        </div>
+        <div class="flex flex-col items-end shrink-0 gap-[2px]">
+          <span class="font-body text-title-md {{ 'text-primary' if gana else 'text-on-surface' }} tabular-nums">
+            {%- if s.trial %}Gratis{% elif s.net_cents is none %}—{% elif gana %}+{{ (-s.net_cents)|eur }}{% else %}{{ s.net_cents|eur }}{% endif -%}
+          </span>
+          <span class="font-body text-label-sm {{ 'text-primary' if gana else 'text-on-surface-variant' }}">
+            {%- if s.trial %}primer cobro {{ s.first_charge|fecha_corta }}{% elif gana %}Ganas{% elif s.net_cents is none %}sin cambio{% elif s.shared or s.refund_pct %}neto al mes{% else %}al mes{% endif -%}
+          </span>
+        </div>
+      </a>
+    </li>
+    {%- endfor %}
+  </ul>
+  <p id="susc-vacio" hidden class="font-body text-body-md text-on-surface-variant text-center py-gutter-lg">Ninguna suscripción con este filtro.</p>
+  {%- endif %}
+</section>
+
+<section aria-labelledby="plazos-titulo" class="flex flex-col gap-gutter-md">
+  {{ section_title("Pagos aplazados", "Añadir", link_sheet="/aplazados/nuevo", id="plazos-titulo") }}
+
+  {%- if plazos.overdue_count %}
+  {{ alert(plazos.overdue_count ~ (" cuota vencida sin marcar" if plazos.overdue_count == 1 else " cuotas vencidas sin marcar") ~ " (" ~ plazos.overdue_cents|eur ~ "). Si ya las pagaste, entra y márcalas.", tone="warning") }}
+  {%- endif %}
+
+  {%- if not plazos.active %}
+  {{ empty_state("event_repeat", "Sin compras a plazos" if not plazos.finished else "Nada a plazos ahora mismo", "Si pagas algo en cuotas con Klarna, PayPal u otro, apúntalo: verás cuánto toca cada mes y cuándo terminas.", action_label="Añadir compra a plazos", action_sheet="/aplazados/nuevo") }}
+  {%- else %}
+  <ul class="list bg-surface-container rounded-lg divide-y divide-outline-variant border border-outline-variant overflow-hidden" data-stagger>
+    {%- for p in plazos.active %}
+    {%- set c = p.show %}
+    {%- set vencida = not c.paid and c.due < today %}
+    <li class="list-row">
+      <a href="/aplazados#plan-{{ p.id }}" class="list-row-inner px-gutter-lg py-gutter-md min-h-[72px] flex items-center gap-gutter-md" data-press>
+        <span class="visually-hidden">Ver cuotas: </span>
+        <span class="susc-fecha shrink-0" aria-hidden="true">
+          <span class="susc-fecha-dia tabular-nums">{{ c.due.day }}</span>
+          <span class="susc-fecha-mes">{{ (c.due|fecha_corta).split(" ")[-1] }}</span>
+        </span>
+        <div class="flex flex-col min-w-0 flex-1 gap-[2px]">
+          <span class="font-body text-title-md text-on-surface truncate">{{ p.name }}</span>
+          {#- Cada dato en su propia pieza sin partir: si no cabe, salta entero a la línea siguiente y el punto no queda colgando. #}
+          <span class="font-body text-label-sm text-on-surface-variant tabular-nums flex flex-wrap gap-x-gutter-xs">
+            {%- if p.provider %}<span>{{ p.provider }}</span>{% endif %}<span class="whitespace-nowrap">{{ "· " if p.provider }}{{ p.paid_count }} de {{ p.total_count }} pagadas</span>
+          </span>
+          <span class="font-body text-label-sm text-on-surface-variant tabular-nums flex flex-wrap gap-x-gutter-xs">
+            <span class="whitespace-nowrap">{%- if p.pending_cents %}Quedan {{ p.pending_cents|eur }}{% else %}Ya pagado{% endif %}</span><span class="whitespace-nowrap">· {{ p.account }}</span>
+          </span>
+          <span class="font-body text-label-sm text-outline tabular-nums">
+            {{- ("Terminaba" if p.ends < today else "Termina") if p.pending_cents else "Terminó" }} el {{ p.ends|fecha_corta }} {{ p.ends.year }}
+          </span>
+          {%- if p.overdue_count %}
+          <span class="font-body text-label-sm text-warning tabular-nums">{{ p.overdue_count }} vencida{{ "" if p.overdue_count == 1 else "s" }} sin marcar</span>
+          {%- endif %}
+        </div>
+        <div class="flex flex-col items-end shrink-0 gap-[2px]">
+          <span class="font-body text-title-md {{ 'text-on-surface-variant' if c.paid else 'text-on-surface' }} tabular-nums">{{ (p.month_cents or c.amount_cents)|eur }}</span>
+          <span class="font-body text-label-sm {{ 'text-primary' if p.month_paid else ('text-warning' if vencida else 'text-on-surface-variant') }}">
+            {%- if p.month_paid %}pagada{% elif vencida %}vencida{% elif not p.month_cents %}próxima cuota{% else %}este mes{% endif -%}
+          </span>
+        </div>
+      </a>
+    </li>
+    {%- endfor %}
+  </ul>
+  <div class="flex flex-col items-start gap-gutter-xs">
+    <p class="font-body text-label-sm text-on-surface-variant tabular-nums">En total te quedan {{ plazos.pending_cents|eur }} por pagar a plazos.</p>
+    <a href="/aplazados" class="text-link font-body text-label-lg min-h-[44px] flex items-center">Ver y marcar cuotas</a>
+  </div>
+  {%- endif %}
+  {%- if plazos.finished %}
+  {%- set n_fin = plazos.finished|length %}
+  <a href="/aplazados" class="text-link font-body text-label-sm text-on-surface-variant min-h-[44px] flex items-center gap-gutter-xs">
+    <span class="material-symbols-outlined shrink-0" aria-hidden="true">check_circle</span>
+    <span>Terminados: {{ n_fin }} compra{{ "" if n_fin == 1 else "s" }} ya pagada{{ "" if n_fin == 1 else "s" }} del todo</span>
+  </a>
+  {%- endif %}
+</section>
+
+<style>
+  .susc-fecha { width: 44px; height: 48px; border-radius: 12px; background: var(--c-surface-high);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; gap: 3px; }
+  .susc-fecha-dia { font-family: "Red Hat Display", sans-serif; font-weight: 700; font-size: 17px; }
+  .susc-fecha-mes { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; opacity: .65; }
+</style>
+<script>
+(function () {
+  const root = Hucha.root();
+  const lista = root.querySelector('#susc-lista'), vacio = root.querySelector('#susc-vacio');
+  const grupo = root.querySelector('[data-chips-target="#susc-lista"]');
+  if (!lista || !vacio || !grupo) return;
+  grupo.addEventListener('hucha:chips', (e) => {
+    const v = e.detail && e.detail.value;
+    const hay = [...lista.querySelectorAll('[data-chip-match]')]
+      .some((li) => v === '*' || (li.dataset.chipMatch || '').split(/\s+/).includes(v));
+    vacio.hidden = hay;
+  });
+})();
+</script>
+{% endblock %}

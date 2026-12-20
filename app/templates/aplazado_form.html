@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, field, select_field, primary_button %}
+{% set tab = "suscripciones" %}
+{% set title = "Añadir compra a plazos" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header(title, "Pagos aplazados", back_href="/aplazados") }}
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+<form method="post" action="/aplazados/nuevo" class="flex flex-col gap-gutter-lg" data-plan-form>
+  <section class="bg-surface-container rounded-xl p-gutter-lg border border-outline-variant flex flex-col gap-gutter-md">
+    {{ field("Qué compraste", "name", form.name, placeholder="Ej. Portátil, zapatillas", required=True, attrs='autocomplete="off"') }}
+
+    <div class="grid grid-cols-2 gap-gutter-sm">
+      {{ field("Total", "total", form.total, placeholder="0,00", required=True, inputmode="decimal", suffix="€", attrs='autocomplete="off"') }}
+      {{ field("Con quién", "provider", form.provider) }}
+    </div>
+
+    <div class="grid grid-cols-2 gap-gutter-sm">
+      {{ field("Número de cuotas", "count", form.count, type="number", required=True, attrs='min="1" max="60"') }}
+      {{ field("Ya pagadas", "already_paid", form.already_paid, type="number", attrs='min="0" max="60"') }}
+    </div>
+
+    {{ field("Fecha de la primera cuota", "first_date", form.first_date, type="date", required=True,
+             hint="Las siguientes se reparten una por mes, el mismo día.") }}
+
+    {{ select_field("Cuenta desde la que se cobra", "account", cuentas, form.account) }}
+
+    <div class="bg-secondary-container rounded-lg px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+      <span class="font-body text-label-sm text-on-secondary-container">Cada cuota</span>
+      <span data-cuota class="font-body text-label-lg font-semibold text-primary tabular-nums">—</span>
+    </div>
+  </section>
+
+  {{ primary_button("Guardar compra") }}
+</form>
+
+<script>
+(function () {
+  const root = Hucha.root();
+  const form = root.querySelector('form[data-plan-form]');
+  if (!form) return;
+  const salida = root.querySelector('[data-cuota]');
+  function recalcular() {
+    const total = Hucha.parseAmount(form.elements.total.value);
+    const cuotas = parseInt(form.elements.count.value, 10);
+    salida.textContent = (total !== null && cuotas > 0) ? Hucha.eur(total / cuotas) : '—';
+  }
+  form.addEventListener('input', recalcular);
+  recalcular();
+})();
+</script>
+{% endblock %}

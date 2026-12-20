@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, badge, demo_chip, page_header, sheet_header, section_title, card, hero_figure, stat,
+   list, list_row, chip_group, chip, primary_button, secondary_button, field, select_field, option_group, toggle,
+   amount_input, alert, progress_bar, empty_state %}
+{% set tab = "" %}
+{% set title = "Catálogo de interfaz" %}
+{% set depth = 1 %}
+{% block view %}
+{% call page_header("Solo para desarrollo", "Catálogo", back_href="/", actions=[{"icon": "add", "label": "Abrir hoja de ejemplo", "href": "/dev/ui/hoja", "sheet": true}], gear=True) %}
+{{ badge("v1", "mint") }}
+{% endcall %}
+
+{{ alert("Esta pantalla enseña todas las macros de _ui.html y los comportamientos de app.js.", "neutral") }}
+
+{{ section_title("Tarjetas y cifras", "Ver todos", "/movimientos") }}
+{% call card() %}
+  {{ hero_figure("Saldo de ejemplo", 123456, hint="hero_figure con countup") }}
+  <div class="grid grid-cols-2 gap-gutter-md">
+    {{ stat("LEP", 940000|eur, tone="primary", icon="savings") }}
+    {{ stat("Livret A", 125000|eur, hint="+0,00 € este mes") }}
+  </div>
+{% endcall %}
+{% call card(tone="mint", pad="md") %}
+  {% call hero_figure("En positivo", 4250, tone="primary", size="md", signed=True) %}
+  <span class="font-body text-label-sm text-on-secondary-container">Con bloque (call)</span>
+  {% endcall %}
+{% endcall %}
+{% call card(tone="low", href="/suscripciones", pad="md") %}
+  <span class="font-body text-label-lg text-on-surface">Tarjeta enlace (data-press)</span>
+{% endcall %}
+{% call card(tone="low", sheet="/dev/ui/hoja", pad="md") %}
+  <span class="font-body text-label-lg text-on-surface">Tarjeta que abre una hoja</span>
+{% endcall %}
+
+{{ section_title("Chips") }}
+{% call chip_group("Filtro en cliente", target="#dev-lista") %}
+  {{ chip("Todas", value="*", active=True) }}
+  {{ chip("Revolut", value="revolut", icon="credit_card") }}
+  {{ chip("Swile", value="swile") }}
+  {{ chip("Boursobank", value="boursobank") }}
+{% endcall %}
+{% call chip_group("Filtro en servidor", wrap=True) %}
+  {{ chip("Este mes", href="/dev/ui?mes=1", active=request.query_params.get("mes") == "1") }}
+  {{ chip("Todo", href="/dev/ui", active=not request.query_params.get("mes")) }}
+{% endcall %}
+
+{{ section_title("Listas") }}
+{% call list("Movimientos de ejemplo", stagger=True, attrs='id="dev-lista"') %}
+  {{ list_row("Boulangerie Paul", "Comida · Swile", icon="restaurant", amount_cents=-850, attrs='data-chip-match="swile"') }}
+  {{ list_row("Nómina", "Ingreso · Boursobank", icon="payments", amount_cents=180000, icon_color="var(--c-primary)", attrs='data-chip-match="boursobank"') }}
+  {{ list_row("Boursobank → Revolut", "No cuenta como gasto", icon="swap_horiz", amount_cents=-4000, muted=True, badge="Traspaso", attrs='data-chip-match="boursobank revolut"') }}
+  {{ list_row("Abrir en una hoja", "list_row con sheet", icon="open_in_new", sheet="/dev/ui/hoja", chevron=True, attrs='data-chip-match="revolut"') }}
+  {% call list_row("Con bloque a la derecha", "Un formulario dentro", icon="bolt", attrs='data-chip-match="revolut"') %}
+  <form method="post" action="/dev/ui/eco"><input type="hidden" name="mensaje" value="POST dentro de la vista"><button type="submit" class="btn btn--secondary btn--small" data-press><span>Probar</span></button></form>
+  {% endcall %}
+{% endcall %}
+
+{{ section_title("Progreso") }}
+{% call card(pad="md") %}
+  {{ progress_bar(30, 100, label="Treinta por ciento") }}
+  {{ progress_bar(85, 100, tone="auto", size="sm") }}
+  {{ progress_bar(120, 100, tone="auto", size="lg") }}
+{% endcall %}
+
+{{ section_title("Formulario") }}
+<form method="post" action="/dev/ui/eco" class="flex flex-col gap-gutter-lg">
+  {% call card(pad="md") %}
+    {{ amount_input("importe", "12,50", hint="amount_input") }}
+    {{ field("Texto", "mensaje", "Hola", placeholder="Escribe algo", hint="Texto de ayuda", required=True) }}
+    {{ field("Con error", "otro", "", error="Este campo tiene un error") }}
+    {{ field("Porcentaje", "pct", 50, type="number", suffix="%", attrs='min="0" max="100"') }}
+    {{ select_field("Selección", "cuenta", [("revolut", "Revolut"), ("swile", "Swile")], "swile") }}
+    {{ select_field("Selección simple", "moneda", ["EUR", "TRY"], "TRY", hint="Lista de textos") }}
+    {{ option_group("Opciones", "tipo", [("gasto", "Gasto"), ("ingreso", "Ingreso"), ("traspaso", "Traspaso")], "ingreso", cols=3) }}
+    {{ option_group("En píldora", "plataforma", ["Spliiit", "Sharesub", "Otra"], cols=3, pill=True) }}
+    {{ toggle("Interruptor", "activo", True, hint="Checkbox de verdad") }}
+    {% call chip_group("Radios en chips", wrap=True) %}
+      {{ chip("Uno", name="radio", value="1", active=True) }}
+      {{ chip("Dos", name="radio", value="2") }}
+    {% endcall %}
+  {% endcall %}
+  {{ primary_button("Enviar (toast al volver)", icon="send") }}
+</form>
+
+{{ section_title("Botones y confirmación") }}
+{{ secondary_button("Abrir hoja", icon="bottom_sheets", sheet="/dev/ui/hoja") }}
+<form method="post" action="/dev/ui/eco">
+  <input type="hidden" name="mensaje" value="Acción confirmada">
+  {{ secondary_button("Acción con confirmación", icon="delete", type="submit", danger=True, confirm="¿Eliminar el elemento de prueba?", confirm_action="Eliminar") }}
+</form>
+<div class="flex gap-gutter-sm">
+  {{ primary_button("Corto", full=False, type="button", attrs='data-dev-toast') }}
+  {{ secondary_button("Fantasma", full=False, class="btn--ghost") }}
+</div>
+<div class="skeleton h-16 rounded-lg"></div>
+
+{{ empty_state("inbox", "Estado vacío", "Texto de apoyo del estado vacío.", action_label="Abrir hoja", action_sheet="/dev/ui/hoja") }}
+
+<script>
+(function () {
+  const root = Hucha.root();
+  const boton = root.querySelector('[data-dev-toast]');
+  if (boton) boton.addEventListener('click', function () { Hucha.toast('Aviso de prueba desde un script en línea'); });
+})();
+</script>
+{% endblock %}

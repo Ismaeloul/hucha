@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, primary_button %}
+{% set tab = "" %}
+{% set title = "Añadir movimiento" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header(title, "Movimientos", back_href=back_href|default("/movimientos")) }}
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+<form method="post" action="/movimientos/nuevo" class="flex flex-col gap-gutter-lg">
+  <input type="hidden" name="token" value="{{ form.token }}">
+  {%- if volver %}<input type="hidden" name="volver" value="{{ volver }}">{% endif %}
+  {% include "movimiento_campos.html" %}
+  {{ primary_button({"gasto": "Guardar gasto", "ingreso": "Guardar ingreso", "traspaso": "Guardar traspaso", "reembolso": "Guardar reembolso"}.get(form.tipo, "Guardar"),
+                    icon="check", attrs="data-mov-submit data-mov-submit-tipo") }}
+</form>
+{% endblock %}

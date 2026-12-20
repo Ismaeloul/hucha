@@ -1,0 +1,86 @@
+{#
+  Hucha · armazón de la app.
+
+  Una plantilla de pantalla empieza con extends "base.html", importa las macros
+  de "_ui.html", fija cuatro variables con set y rellena el bloque "view":
+
+      tab     pestaña activa: inicio | ahorro | asistente | suscripciones | resumen | ""
+              ("" = ninguna marcada: Movimientos, que se abre desde Inicio, y las pantallas sueltas)
+      title   título del documento y data-title
+      depth   0 = raíz de pestaña, 1 = pantalla a la que se entra (desliza)
+      chrome  "full" = con barra inferior, "none" = sin ella (formularios, ajustes)
+
+  Todo lo que está FUERA de main#view es persistente: app.js solo cambia el
+  contenido de #view (y sus data-*), nunca el head ni la barra inferior.
+#}
+{%- set _tab = tab|default("") -%}
+{%- set _title = title|default("") -%}
+{%- set _chrome = chrome|default("full") -%}
+{%- set _depth = depth|default(0) -%}
+{%- set _tema = hucha_theme() -%}
+<!DOCTYPE html><html lang="es" data-tema="{{ _tema.tema }}" data-tema-pref="{{ _tema.pref }}"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>{% if _title %}{{ _title }} — Hucha{% else %}Hucha{% endif %}</title>
+{% include "_head.html" %}
+</head>
+<body class="bg-surface text-on-surface font-body antialiased" data-chrome="{{ _chrome }}">
+  <a href="#view" class="skip-link" data-native>Saltar al contenido</a>
+  <div id="progress" class="progress" aria-hidden="true"></div>
+
+  <div id="app" class="app">
+    <main id="view" class="view" data-view-root tabindex="-1"
+          data-tab="{{ _tab }}" data-title="{{ _title }}" data-chrome="{{ _chrome }}" data-depth="{{ _depth }}">
+      {%- block view %}{% endblock %}
+      {%- block scripts %}{% endblock %}
+    </main>
+
+    <nav class="app-nav" aria-label="Navegación principal">
+      <ul>
+        {%- for id, href, icon, label in nav_tabs %}
+        <li>
+          <a href="{{ href }}" data-tab="{{ id }}"{% if _tab == id %} aria-current="page"{% endif %}>
+            <span class="app-nav-pill"><span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span></span>
+            <span class="app-nav-label">{{ label }}</span>
+          </a>
+        </li>
+        {%- endfor %}
+      </ul>
+    </nav>
+  </div>
+
+  {# Avisos breves. Con JavaScript los crea app.js; sin él se pinta aquí el que venga en ?toast= #}
+  <div id="toasts" class="toasts" role="status" aria-live="polite" aria-atomic="false">
+    {%- if toast %}
+    <div class="toast{% if toast_kind == 'error' %} toast--error{% elif toast_kind == 'aviso' %} toast--aviso{% endif %}" data-server-toast data-kind="{{ toast_kind }}">
+      <span class="material-symbols-outlined" aria-hidden="true">{{ 'error' if toast_kind == 'error' else ('warning' if toast_kind == 'aviso' else 'check_circle') }}</span>
+      <span class="toast-text">{{ toast }}</span>
+    </div>
+    {%- endif %}
+  </div>
+
+  {# Hoja inferior (modal). app.js mete aquí el #view de la URL indicada en data-sheet #}
+  <div id="sheet-host" class="sheet-host" hidden>
+    <div class="sheet-backdrop" data-sheet-close></div>
+    <section class="sheet" role="dialog" aria-modal="true" aria-label="Panel" tabindex="-1">
+      <div class="sheet-handle" data-sheet-handle aria-hidden="true"><span></span></div>
+      <div id="sheet-body" class="sheet-body" data-view-root></div>
+    </section>
+  </div>
+
+  {# Confirmación (sustituye a window.confirm). Se abre con data-confirm="¿...?" #}
+  <div id="confirm-host" class="confirm-host" hidden>
+    <div class="confirm-backdrop" data-confirm-cancel></div>
+    <div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" tabindex="-1">
+      <h2 id="confirm-title" class="confirm-title"></h2>
+      <p id="confirm-text" class="confirm-text"></p>
+      <div class="confirm-actions">
+        <button type="button" class="confirm-btn" data-confirm-cancel>Cancelar</button>
+        <button type="button" class="confirm-btn confirm-btn--ok" data-confirm-ok>Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="announcer" class="sr-only-live" aria-live="polite" aria-atomic="true"></div>
+  <div id="prewarm" hidden aria-hidden="true"></div>
+</body></html>

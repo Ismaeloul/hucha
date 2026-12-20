@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, section_title, card, badge, alert, field, primary_button, icon %}
+{% from "banco_acciones.html" import bank_status, bank_actions %}
+{% set tab = "" %}
+{% set title = "Conexión con el banco" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+<style>
+  .banco-pasos { counter-reset: paso; display: flex; flex-direction: column; gap: 14px; list-style: none; margin: 0; padding: 0; }
+  .banco-pasos > li { counter-increment: paso; display: flex; gap: 12px; align-items: flex-start; }
+  .banco-pasos > li::before {
+    content: counter(paso); flex: none; width: 24px; height: 24px; border-radius: 999px;
+    display: grid; place-items: center; font: 600 12px/1 var(--font-text, sans-serif);
+    background: var(--c-surface-highest); color: var(--c-on-variant);
+  }
+  .banco-url { font-family: ui-monospace, "Spline Sans Mono", monospace; font-size: 13px; line-height: 18px; word-break: break-all; user-select: all; }
+  .banco-file { width: 100%; font: inherit; color: var(--c-on-variant); }
+</style>
+
+{{ page_header("Enable Banking · solo lectura", "Conexión con el banco", back_href="/ajustes") }}
+
+<p class="font-body text-body-md text-on-surface-variant">
+  Hucha puede leer sola el saldo y los movimientos de Boursobank y Revolut a través de Enable Banking, un servicio de banca abierta.
+  Solo lectura: no puede mover dinero. Swile no está en este sistema y se sigue llevando a mano.
+</p>
+
+{%- if error %}{{ alert(error) }}{% endif %}
+{%- if offline %}{{ alert("Hucha está arrancada en modo sin conexión: ahora mismo no puede hablar con Enable Banking.", "warning") }}{% endif %}
+
+{# ───────── Traspasos que Hucha no sabe si ya estaban en un saldo puesto a mano ───────── #}
+{%- if reviews %}
+<section aria-labelledby="bn-revisar" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Por revisar", id="bn-revisar") }}
+  <p class="font-body text-body-md text-on-surface-variant">
+    Estos traspasos son del mismo día en que pusiste a mano el saldo de la otra cuenta (o conectaste el banco). Hucha no puede saber si ese saldo ya los contaba: dilo tú.
+  </p>
+  {%- for r in reviews %}
+  {% call card(pad="md") %}
+    <div class="flex items-start justify-between gap-gutter-md min-w-0">
+      <div class="flex flex-col min-w-0">
+        <span class="font-body text-title-md text-on-surface truncate">{{ r.description or "Traspaso" }}</span>
+        <span class="font-body text-label-sm text-on-surface-variant">{{ r.day|fecha_corta }} · cambia el saldo de {{ r.target_name }}</span>
+      </div>
+      <span class="font-body text-title-md text-on-surface tabular-nums shrink-0">{{ r.delta_cents|eur_signed }}</span>
+    </div>
+    <form method="post" action="/banco/revisar/{{ r.id }}" class="flex flex-wrap gap-gutter-sm">
+      <button type="submit" name="decision" value="sumar" class="btn btn--secondary btn--small" data-press>{{ icon("add") }}<span>Aplicarlo al saldo de {{ r.target_name }}</span></button>
+      <button type="submit" name="decision" value="incluido" class="btn btn--ghost btn--small" data-press><span>El saldo ya lo contaba</span></button>
+    </form>
+  {% endcall %}
+  {%- endfor %}
+</section>
+{%- endif %}
+
+{# ───────── Estado de cada banco ───────── #}
+<section aria-labelledby="bn-bancos" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Tus bancos", id="bn-bancos") }}
+  {%- if demo %}
+  {{ alert("Estás viendo datos de ejemplo. Para conectar un banco hay que borrarlos antes, para que no se mezclen con los de verdad.", "warning") }}
+  <form method="post" action="/ajustes/demo/borrar" data-follow
+        data-confirm="¿Borrar los datos de ejemplo?"
+        data-confirm-text="Se borran los movimientos, suscripciones y retiradas de ejemplo. Lo que hayas añadido tú y los saldos que hayas puesto a mano se quedan."
+        data-confirm-action="Borrar">
+    <button type="submit" class="btn btn--secondary w-full" data-press>{{ icon("delete_sweep") }}<span>Borrar datos de ejemplo</span></button>
+  </form>
+  {%- endif %}
+  {%- for b in banks %}
+  {% call card(pad="md") %}
+    {{ bank_status(b) }}
+    {%- if b.accounts %}
+    <ul class="flex flex-col gap-gutter-xs font-body text-label-lg text-on-surface tabular-nums">
+      {%- for a in b.accounts %}
+      <li class="flex items-center justify-between gap-gutter-md">
+        <span class="truncate">{{ a.name or a.product or "Cuenta" }}{% if a.iban_tail %} ···· {{ a.iban_tail }}{% endif %}</span>
+        <span class="text-on-surface-variant shrink-0">{{ {"boursobank": "Boursobank", "revolut": "Revolut", "lep": "LEP", "livret_a": "Livret A"}.get(a.hucha_account, "No se usa") }}</span>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+    {{ bank_actions(b, configured, demo) }}
+    {%- if b.connected %}
+    <a href="/banco/informe/{{ b.key }}" class="text-link font-body text-label-lg text-primary self-start">Ver la última importación</a>
+    {%- endif %}
+  {% endcall %}
+  {%- endfor %}
+</section>
+
+{# ───────── Preparación ───────── #}
+<section aria-labelledby="bn-guia" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Preparación, una sola vez", id="bn-guia") }}
+  {% call card(pad="md") %}
+    <p class="font-body text-body-md text-on-surface-variant">Lo haces tú en la web de Enable Banking, con tu correo. Hucha no crea la cuenta por ti.</p>
+    <ol class="banco-pasos font-body text-body-md text-on-surface">
+      <li><span>Entra en <a class="text-primary underline" href="https://enablebanking.com/sign-in/" target="_blank" rel="noopener">enablebanking.com/sign-in</a> con tu correo. Te mandan un enlace de un solo uso.</span></li>
+      <li><span>En <a class="text-primary underline" href="https://enablebanking.com/cp/applications" target="_blank" rel="noopener">Applications</a> registra una aplicación. Entorno: <strong>Production</strong>. En la clave, deja que la genere el navegador: se descarga un fichero llamado como el identificador de la aplicación y acabado en <strong>.pem</strong>. Guárdalo, no se puede volver a descargar. El nombre es libre (por ejemplo, Hucha). Production pide además una descripción, un correo de protección de datos y dos direcciones (privacidad y condiciones): según su documentación no se revisan cuando la aplicación se activa enlazando tus propias cuentas.</span></li>
+      <li><span class="flex flex-col gap-gutter-sm min-w-0">
+        <span>En «Redirect URLs» pon exactamente esta dirección:</span>
+        <span class="bg-surface-container-low border border-outline-variant rounded-lg px-gutter-md py-gutter-sm flex items-center gap-gutter-sm">
+          <span class="banco-url text-on-surface flex-1 min-w-0" data-copy-text>{{ redirect_url }}</span>
+          <button type="button" class="icon-btn shrink-0" data-copy="{{ redirect_url }}" aria-label="Copiar la dirección" data-press>{{ icon("content_copy") }}</button>
+        </span>
+        <span class="font-body text-label-lg text-on-surface-variant">No está confirmado que Enable Banking acepte direcciones http o de una red de casa como esta. Si la rechaza, mira «Dirección de vuelta» más abajo.</span>
+      </span></li>
+      <li><span>Pulsa <strong>Activate by linking accounts</strong> y enlaza <strong>todas</strong> tus cuentas: Boursobank <strong>y</strong> Revolut. Si luego conectas desde Hucha un banco que no enlazaste allí, el banco no devuelve ninguna cuenta.</span></li>
+      <li><span>Copia el identificador de la aplicación (un código largo con guiones) y súbelo aquí abajo junto con el fichero .pem.</span></li>
+    </ol>
+    {{ alert("Sobre el precio: la documentación de Enable Banking describe este modo restringido (uso personal, solo tus cuentas enlazadas), pero no dice si es gratis. Compruébalo en su web antes de activarlo.", "neutral") }}
+  {% endcall %}
+</section>
+
+{# ───────── Identificador y clave ───────── #}
+<section aria-labelledby="bn-datos" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Tu aplicación de Enable Banking", id="bn-datos") }}
+  {% call card(pad="md") %}
+    <div class="flex items-center justify-between gap-gutter-md">
+      <span class="font-body text-label-lg text-on-surface-variant">Identificador</span>
+      {{ badge("Guardado", "mint") if app_id_saved else badge("Falta") }}
+    </div>
+    <div class="flex items-center justify-between gap-gutter-md">
+      <span class="font-body text-label-lg text-on-surface-variant">Fichero de la clave</span>
+      {{ badge("Guardado", "mint") if has_key else badge("Falta") }}
+    </div>
+{%- if sin_cifrar %}
+    {{ alert("Estás usando Hucha por http, sin cifrar: lo que escribas aquí viaja en claro por la red. Si puedes, hazlo desde la dirección https de tu Hucha.", tone="warning") }}
+    {%- endif %}
+    <form method="post" action="/banco/credenciales" enctype="multipart/form-data" class="flex flex-col gap-gutter-md">
+      {{ field("Identificador de la aplicación", "app_id", app_id, placeholder="00000000-0000-0000-0000-000000000000",
+               hint="Lo ves en el panel de Enable Banking, junto al nombre de la aplicación.",
+               attrs='autocomplete="off" autocapitalize="off" spellcheck="false"') }}
+      <div class="field flex flex-col gap-gutter-xs min-w-0">
+        <label class="font-body text-label-lg text-on-surface" for="bn-pem">{{ "Cambiar el fichero de la clave (.pem)" if has_key else "Fichero de la clave (.pem)" }}</label>
+        <input id="bn-pem" class="banco-file" type="file" name="pem" accept=".pem,application/x-pem-file,text/plain">
+        <span class="font-body text-label-sm text-on-surface-variant">{{ "Déjalo vacío para mantener la que hay. " if has_key }}Se guarda en este ordenador, junto a la base de datos de Hucha. No se vuelve a enseñar ni se puede descargar.</span>
+      </div>
+      {{ primary_button("Guardar", icon="check") }}
+    </form>
+    {%- if has_key %}
+    <form method="post" action="/banco/clave/quitar"
+          data-confirm="¿Borrar la clave de este ordenador?"
+          data-confirm-text="Hucha dejará de poder hablar con Enable Banking hasta que subas otra vez el fichero. Los movimientos ya importados se quedan."
+          data-confirm-action="Borrar">
+      <button type="submit" class="btn btn--danger w-full" data-press>{{ icon("delete") }}<span>Borrar la clave</span></button>
+    </form>
+    {%- endif %}
+    <form method="post" action="/banco/comprobar">
+      <button type="submit" class="btn btn--secondary w-full" data-press{% if not configured %} disabled{% endif %}>{{ icon("fact_check") }}<span>Comprobar</span></button>
+    </form>
+    {%- if check %}
+      {%- if not check.ok %}
+      {{ alert("Enable Banking no ha aceptado estos datos. " ~ check.error) }}
+      {%- else %}
+      <div class="bg-surface-container-low border border-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-xs font-body text-body-md text-on-surface" data-check-result>
+        <span class="font-body text-label-lg text-on-surface-variant">Esto es lo que ha contestado Enable Banking</span>
+        <span>Aplicación: <strong>{{ check.name or "sin nombre" }}</strong></span>
+        <span>Entorno: {{ check.environment or "no lo dice" }}</span>
+        <span>Estado: {% if check.active is none %}no lo dice{% elif check.active %}activa{% else %}<strong>sin activar</strong>{% endif %}</span>
+        <span>Direcciones de vuelta registradas:{% if not check.redirect_urls %} ninguna{% endif %}</span>
+        {%- for u in check.redirect_urls %}<span class="banco-url text-on-surface-variant">{{ u }}</span>{% endfor %}
+      </div>
+      {%- if check.active is sameas false %}
+      {{ alert("La aplicación todavía no está activa. En su panel, pulsa «Activate by linking accounts» y enlaza Boursobank y Revolut.", "warning") }}
+      {%- endif %}
+      {%- if check.registered %}
+      {{ alert("La dirección de vuelta que usa Hucha está registrada en la aplicación.", "mint") }}
+      {%- else %}
+      {{ alert("La dirección que usa Hucha (" ~ check.mine ~ ") NO está entre las registradas. Añádela en el panel de Enable Banking o cambia la de abajo para que coincida con una de ellas.", "warning") }}
+      {%- endif %}
+      {%- endif %}
+    {%- endif %}
+  {% endcall %}
+</section>
+
+{# ───────── Dirección de vuelta ───────── #}
+<section aria-labelledby="bn-vuelta" class="flex flex-col gap-gutter-sm pb-gutter-xl">
+  {{ section_title("Dirección de vuelta", id="bn-vuelta") }}
+  {% call card(pad="md") %}
+    <p class="font-body text-body-md text-on-surface-variant">
+      Es adonde el banco devuelve tu navegador al dar el permiso. Hucha calcula
+      <span class="banco-url text-on-surface">{{ derived_url }}</span> a partir de cómo estás entrando ahora.
+      {%- if override_saved %} Ahora mismo se usa la que has escrito tú.{% endif %}
+    </p>
+    <form method="post" action="/banco/redirect" class="flex flex-col gap-gutter-md">
+      {{ field("Usar otra dirección (opcional)", "url", override, placeholder="https://…/banco/callback", inputmode="url",
+               hint="Solo si Enable Banking no acepta la de arriba. Tiene que ser idéntica a una de las registradas en tu aplicación. Déjalo vacío para volver a la calculada.",
+               attrs='autocomplete="off" autocapitalize="off" spellcheck="false"') }}
+      <button type="submit" class="btn btn--secondary w-full" data-press>{{ icon("check") }}<span>Guardar dirección</span></button>
+    </form>
+    <p class="font-body text-label-lg text-on-surface-variant">
+      Si esa dirección no llega hasta Hucha, no pasa nada: al volver del banco el navegador enseñará una página que no carga.
+      Copia la dirección entera de la barra del navegador y pégala en la pantalla de conectar. Vale durante 30 minutos.
+    </p>
+  {% endcall %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const root = Hucha.root();
+  root.querySelectorAll('[data-copy]').forEach(function (button) {
+    button.addEventListener('click', async function () {
+      const text = button.getAttribute('data-copy');
+      try {
+        await navigator.clipboard.writeText(text);
+        Hucha.toast('Dirección copiada');
+      } catch (e) {
+        const el = root.querySelector('[data-copy-text]');
+        if (el) {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+        Hucha.toast('Dirección seleccionada: cópiala a mano', { kind: 'aviso' });
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

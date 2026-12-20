@@ -1,0 +1,761 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, page_header, section_title, list, list_row, empty_state %}
+{% set tab = "inicio" %}
+{% set title = "Inicio" %}
+{% set depth = 0 %}
+{% block view %}
+<style>
+  .inicio { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  .inicio > * { min-width: 0; }
+
+  /* ── Ahorro: la tarjeta protagonista ── */
+  .inicio-hero {
+    position: relative; isolation: isolate; overflow: hidden;
+    display: flex; flex-direction: column; gap: 12px;
+    padding: 20px; border-radius: 28px;
+    color: inherit; text-decoration: none; cursor: pointer;
+    border: 1px solid rgb(var(--rgb-primary) / 0.16);
+    background:
+      radial-gradient(130% 95% at 100% 0%, rgb(var(--rgb-primary) / 0.17) 0%, rgb(var(--rgb-primary) / 0) 58%),
+      linear-gradient(165deg, rgb(var(--rgb-hero-1)) 0%, rgb(var(--rgb-hero-2)) 48%, rgb(var(--rgb-hero-3)) 100%);
+    box-shadow: inset 0 1px 0 rgb(var(--rgb-sheen) / 0.05), 0 22px 44px -30px rgb(var(--rgb-primary) / 0.45);
+  }
+  .inicio-hero::before {            /* brillo suave en la esquina */
+    content: ""; position: absolute; z-index: -1; right: -70px; top: -90px;
+    width: 220px; height: 220px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgb(var(--rgb-primary) / 0.20), rgb(var(--rgb-primary) / 0));
+    pointer-events: none;
+  }
+  @media (hover: hover) { .inicio-hero:hover { border-color: rgb(var(--rgb-primary) / 0.30); } }
+  .inicio-hero-sello {
+    display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+    padding: 4px 10px 4px 8px; border-radius: 999px;
+    font: 500 12px/16px var(--font-text); letter-spacing: 0.2px;
+    color: var(--c-on-secondary-container);
+    background: rgb(var(--rgb-primary) / 0.10); border: 1px solid rgb(var(--rgb-primary) / 0.14);
+  }
+  .inicio-hero-sello .material-symbols-outlined { font-size: 14px; }
+  .inicio-hero-cifra {
+    margin: 0; white-space: nowrap;
+    font-family: var(--font-display); font-weight: 700;
+    font-size: clamp(36px, 11.7vw, 46px); line-height: 1.08; letter-spacing: -1px;
+    color: var(--c-primary); text-shadow: 0 0 32px rgb(var(--rgb-primary) / calc(0.22 * var(--a-glow)));
+  }
+  .inicio-hero-cifra--larga { font-size: clamp(26px, 8.4vw, 34px); letter-spacing: -0.5px; }
+  .inicio-hero-mes { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font: 600 14px/18px var(--font-text); }
+  .inicio-hero-mes .material-symbols-outlined { font-size: 18px; }
+  .inicio-spark { position: relative; flex: 0 1 120px; min-width: 56px; height: 36px; margin-right: 4px; }
+  .inicio-spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .inicio-spark-punto {
+    position: absolute; right: -4px; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%;
+    background: var(--c-primary); box-shadow: 0 0 0 4px rgb(var(--rgb-primary) / 0.18);
+  }
+  .is-entering .inicio-spark svg { animation: inicio-trazo 900ms var(--ease-out) 180ms both; }
+  .is-entering .inicio-spark-punto { animation: inicio-punto 320ms var(--ease-out) 980ms both; }
+  @keyframes inicio-trazo { from { clip-path: inset(-8px 100% -8px 0); } to { clip-path: inset(-8px -8px -8px 0); } }
+  @keyframes inicio-punto { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: none; } }
+  .inicio-hero-pie {
+    display: flex; align-items: center; gap: 12px;
+    padding-top: 12px; border-top: 1px solid rgb(var(--rgb-on-surface) / 0.08);
+  }
+  .inicio-hero-bote { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 0; }
+
+  /* ── Las tres cuentas del día a día, en pequeño ── */
+  .inicio-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .inicio-tile-caja { position: relative; }
+  .inicio-tile {
+    position: relative; overflow: hidden;
+    display: flex; flex-direction: column; gap: 2px; min-width: 0; height: 100%; min-height: 96px;
+    padding: 12px 10px; border-radius: 16px;
+    color: inherit; text-decoration: none; cursor: pointer;
+    background: var(--c-surface); border: 1px solid var(--c-outline-variant);
+  }
+  @media (hover: hover) { .inicio-tile:hover { background: var(--c-surface-high); } }
+  .inicio-tile:active { background: var(--c-surface-high); }
+  /* Cada cuenta abre sus movimientos: la flecha lo dice */
+  .inicio-tile-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 2px; min-width: 0; }
+  .inicio-tile-flecha { flex: none; font-size: 16px; margin-right: -4px; color: var(--c-on-variant); }
+  .inicio-tile-nombre { font: 500 12px/16px var(--font-text); letter-spacing: 0.2px; color: var(--c-on-variant); }
+  .inicio-tile-saldo { font: 700 17px/22px var(--font-display); letter-spacing: -0.2px; color: var(--c-on); white-space: nowrap; }
+  .inicio-tile-saldo--largo { font-size: 14px; }
+  .inicio-tile-dec { font-size: 12px; font-weight: 600; letter-spacing: 0; color: var(--c-on-variant); }
+  .inicio-tile-sub {
+    display: flex; flex-direction: column; margin-top: auto; padding-top: 8px;
+    font: 500 11px/14px var(--font-text); letter-spacing: 0.2px; color: var(--c-outline);
+  }
+  .inicio-tile-etq { display: inline-flex; align-items: center; gap: 2px; }
+  .inicio-tile-etq .material-symbols-outlined { font-size: 13px; color: var(--c-warning); }
+  .inicio-tile-valor { font: 600 13px/18px var(--font-text); color: var(--c-on); white-space: nowrap; }
+
+  /* ── Sincronizar todo (tirar hacia abajo o «Actualizar»; routes/sincronizar.py) ──
+     Mientras se consulta una cuenta su saldo late despacio; al terminar, una onda de luz cruza
+     SU tarjeta de izquierda a derecha, una vez. Sin raya lateral ni cambio de color de la tarjeta. */
+  .inicio-tile-gira { display: none; flex: none; font-size: 14px; margin-right: -3px; color: var(--c-primary); }
+  [data-sync="waiting"] .inicio-tile-saldo { opacity: 0.5; }
+  [data-sync="syncing"] .inicio-tile-saldo { animation: inicio-latido 900ms ease-in-out infinite alternate; }
+  [data-sync="syncing"] .inicio-tile-flecha, [data-sync="failed"] .inicio-tile-flecha { display: none; }
+  [data-sync="syncing"] .inicio-tile-gira { display: inline-block; animation: spin 1.1s linear infinite; }
+  @keyframes inicio-latido { from { opacity: 0.95; } to { opacity: 0.4; } }
+  .inicio-tile::after {
+    content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 60%;
+    background: linear-gradient(100deg, rgb(var(--rgb-primary) / 0) 0%, rgb(var(--rgb-primary) / 0.24) 50%, rgb(var(--rgb-primary) / 0) 100%);
+    transform: translateX(-100%); opacity: 0; pointer-events: none;
+  }
+  .inicio-tile[data-sweep] { animation: inicio-borde 760ms ease-out var(--sweep-delay, 0ms) 1 both; }
+  .inicio-tile[data-sweep]::after { animation: inicio-barrido 760ms cubic-bezier(0.45, 0, 0.55, 1) var(--sweep-delay, 0ms) 1 both; }
+  @keyframes inicio-barrido { from { transform: translateX(-100%); opacity: 1; } to { transform: translateX(170%); opacity: 1; } }
+  @keyframes inicio-borde { 0%, 100% { border-color: var(--c-outline-variant); } 45% { border-color: rgb(var(--rgb-primary) / 0.55); } }
+  @keyframes inicio-destello { 0%, 100% { opacity: 0; } 40% { opacity: 1; } }
+  /* El motivo de un fallo: una marca pequeña en la esquina, fuera del enlace de la tarjeta */
+  .inicio-tile-aviso {
+    position: absolute; top: 0; right: 0; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    background: transparent; color: var(--c-warning); cursor: pointer;
+  }
+  .inicio-tile-aviso[hidden] { display: none; }
+  .inicio-tile-aviso .material-symbols-outlined { font-size: 18px; }
+  .inicio-sync { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; margin: -4px 0; }
+  .inicio-sync .btn { flex: none; margin-right: -10px; }
+  /* Indicador del gesto: baja con el dedo desde el borde de arriba */
+  .inicio-ptr {
+    position: fixed; z-index: 40; left: 50%; top: calc(var(--safe-t) + 8px); width: 36px; height: 36px; margin-left: -18px;
+    display: flex; align-items: center; justify-content: center; border-radius: 50%;
+    background: var(--c-surface-high); border: 1px solid var(--c-outline-variant); color: var(--c-on-variant);
+    box-shadow: 0 8px 20px -8px rgb(var(--rgb-shadow) / var(--a-shadow));
+    transform: translateY(var(--ptr-y, -64px)); opacity: var(--ptr-o, 0); pointer-events: none;
+    transition: transform 220ms var(--ease-out), opacity 220ms ease-out;
+  }
+  .inicio-ptr.is-dragging { transition: none; }
+  .inicio-ptr.is-armed, .inicio-ptr.is-busy { color: var(--c-primary); border-color: rgb(var(--rgb-primary) / 0.5); }
+  .inicio-ptr .material-symbols-outlined { font-size: 20px; transform: rotate(var(--ptr-r, 0deg)); }
+  .inicio-ptr.is-busy .material-symbols-outlined { animation: spin 900ms linear infinite; }
+  /* Con el gesto propio, el navegador no hace el suyo (recargar la página al tirar, rebote) */
+  html.inicio-ptr-on { overscroll-behavior-y: none; }
+  @media (prefers-reduced-motion: reduce) {
+    [data-sync="syncing"] .inicio-tile-saldo { animation: none; opacity: 0.5; }
+    [data-sync="syncing"] .inicio-tile-gira, .inicio-ptr.is-busy .material-symbols-outlined { animation: none; }
+    .inicio-tile[data-sweep] { animation: none; }
+    /* Sin movimiento: la tarjeta se ilumina un momento y vuelve */
+    .inicio-tile[data-sweep]::after {
+      width: 100%; transform: none; background: rgb(var(--rgb-primary) / 0.16);
+      animation: inicio-destello 700ms ease-out var(--sweep-delay, 0ms) 1 both;
+      animation-duration: 700ms !important; animation-delay: var(--sweep-delay, 0ms) !important;
+    }
+  }
+
+  /* ── Acciones rápidas ── */
+  .inicio-acciones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .inicio-accion {
+    display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; min-height: 76px;
+    padding: 2px 4px; border-radius: 16px;
+    color: var(--c-on); text-decoration: none; text-align: center; cursor: pointer;
+    font: 600 12px/15px var(--font-text); letter-spacing: 0.1px;
+    -webkit-user-select: none; user-select: none;
+  }
+  .inicio-accion-icono {
+    display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%;
+    background: var(--c-surface-high); border: 1px solid var(--c-outline-variant); color: var(--c-on);
+    transition: background-color 150ms ease-out;
+  }
+  .inicio-accion-icono .material-symbols-outlined { font-size: 24px; }
+  .inicio-accion--principal .inicio-accion-icono {
+    background: var(--c-primary); border-color: transparent; color: var(--c-on-primary);
+    box-shadow: 0 10px 24px -12px rgb(var(--rgb-primary) / 0.7);
+  }
+  @media (hover: hover) {
+    .inicio-accion:hover .inicio-accion-icono { background: var(--c-surface-highest); }
+    .inicio-accion--principal:hover .inicio-accion-icono { background: var(--c-primary-container); }
+  }
+  .inicio-accion-texto { max-width: 100%; text-wrap: balance; overflow-wrap: anywhere; }
+
+  /* ── Pagos que vienen: sin raya lateral (el dueño no la quiere) y sin clases propias: el aviso va en el color del icono y del texto (text-primary), lo vencido en text-warning como en /aplazados ── */
+
+  /* ── Reparto ── */
+  .inicio-pasos { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+  .inicio-pasos > span { height: 4px; border-radius: 999px; background: var(--c-surface-highest); }
+  .inicio-pasos > span[data-on] { background: var(--c-primary); }
+  .inicio-pasos > span[data-half] { background: linear-gradient(90deg, var(--c-primary) 50%, var(--c-surface-highest) 50%); }
+</style>
+
+{%- set sy = sync or {} %}
+{%- if sy.show %}<div class="inicio-ptr" data-ptr aria-hidden="true"><span class="material-symbols-outlined">sync</span></div>{% endif %}
+<div class="inicio" data-stagger>
+{{ page_header(today|fecha_larga|capitalize, saludo) }}
+{%- if banco_aviso %}
+<a href="{{ banco_aviso.href }}" data-sheet class="bg-warning-container text-on-warning-container rounded-lg px-gutter-md py-gutter-sm font-body text-body-md flex items-start gap-gutter-sm" data-press>
+  <span class="material-symbols-outlined text-[20px] shrink-0 mt-[1px]" aria-hidden="true">warning</span>
+  <span class="min-w-0 flex-1">{{ banco_aviso.text }}</span>
+  <span class="material-symbols-outlined text-[20px] shrink-0 mt-[1px]" aria-hidden="true">chevron_right</span>
+</a>
+{%- endif %}
+
+{%- if vacio %}
+{# ───────── Base de datos vacía: por dónde empezar ───────── #}
+{% call empty_state("savings", "Empieza por tus saldos", "Apunta lo que tienes en Revolut, Swile, Boursobank y en el ahorro. A partir de ahí, Hucha lleva la cuenta.", action_label="Poner mis saldos", action_sheet="/ajustes/saldos") %}
+<a href="/ajustes" class="btn btn--ghost" data-press><span>Cargar datos de ejemplo en Ajustes</span></a>
+{% endcall %}
+{%- else %}
+
+{# ───────── 2. Ahorro total ───────── #}
+{%- set cifra = ahorro_total|eur %}
+<a href="/ahorro" class="inicio-hero" data-press>
+  <div class="flex items-center justify-between gap-gutter-sm">
+    <span class="font-body text-label-lg text-on-secondary-container">Ahorro total</span>
+    <span class="inicio-hero-sello">{{ icon("lock", fill=True) }}No se toca</span>
+  </div>
+  <p class="inicio-hero-cifra{% if cifra|length > 12 %} inicio-hero-cifra--larga{% endif %}" data-countup="900">{{ cifra }}</p>
+  <div class="flex items-end justify-between gap-gutter-md">
+    <div class="flex flex-col gap-gutter-xs shrink-0">
+      {#- La misma cifra que Ahorro y el Reparto: lo aportado desde el último día de cobro. #}
+      {#- Neto: lo metido menos lo sacado. Si se ha sacado más de lo metido se dice, sin alarma. #}
+      {%- if ahorro_mes_neto > 0 %}
+      <span class="inicio-hero-mes text-primary tabular-nums">{{ icon("trending_up") }}{{ ahorro_mes_neto|eur_signed }} este mes</span>
+      {%- elif ahorro_mes_neto < 0 %}
+      <span class="inicio-hero-mes text-on-surface-variant tabular-nums">{{ icon("trending_down") }}{{ ahorro_mes_neto|eur_signed }} este mes</span>
+      {%- else %}
+      <span class="inicio-hero-mes text-on-surface-variant">{{ icon("schedule") }}Sin aportar este mes</span>
+      {%- endif %}
+      {%- if te_deben > 0 %}
+      <span class="font-body text-label-sm text-on-surface-variant tabular-nums">Te deben {{ te_deben|eur }}</span>
+      {%- endif %}
+    </div>
+    {%- if spark %}
+    <div class="inicio-spark" aria-hidden="true">
+      <svg viewBox="0 0 {{ spark.width }} {{ spark.height }}" preserveAspectRatio="none" focusable="false">
+        <defs>
+          <linearGradient id="inicio-spark-relleno" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" style="stop-color: var(--c-primary)" stop-opacity="0.30"/>
+            <stop offset="1" style="stop-color: var(--c-primary)" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <path d="{{ spark.area }}" fill="url(#inicio-spark-relleno)"/>
+        <path d="{{ spark.line }}" fill="none" style="stroke: var(--c-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <span class="inicio-spark-punto" style="top: {{ spark.end_top }}%"></span>
+    </div>
+    <span class="visually-hidden">Evolución del ahorro desde {{ spark_desde }}.</span>
+    {%- endif %}
+  </div>
+  {%- if ahorro_cuentas %}
+  <div class="inicio-hero-pie">
+    {%- for a in ahorro_cuentas %}
+    <span class="inicio-hero-bote">
+      <span class="font-body text-label-sm text-on-surface-variant truncate">{{ a.name }}</span>
+      <span class="font-body text-label-lg text-on-surface tabular-nums truncate">{{ a.balance_cents|eur }}</span>
+    </span>
+    {%- endfor %}
+    {{ icon("chevron_right", class="text-on-surface-variant shrink-0") }}
+  </div>
+  {%- endif %}
+</a>
+
+{# ───────── 3. Revolut, Swile y Boursobank, en pequeño ───────── #}
+{#- data-sync-on: hay algo conectado (vale el gesto y se enseña «Actualizar»). data-sync en cada
+    tarjeta: waiting | syncing | failed mientras dura la tanda (o sus marcas). Una cuenta a mano
+    o sin conectar no lleva nada y no se ilumina. #}
+<div class="flex flex-col gap-gutter-sm" data-sync-root data-sync-run="{{ sy.run or 0 }}"{% if sy.show %} data-sync-on{% endif %}{% if sy.running %} data-sync-running{% endif %}>
+  <ul class="inicio-tiles" aria-label="Cuentas del día a día"{% if sy.running %} aria-busy="true"{% endif %}>
+    {%- for t in tiles %}
+    {%- set partes = (t.balance|fmt).rsplit(",", 1) %}
+    {%- set marca = (sy.cards or {}).get(t.key) %}
+    <li class="inicio-tile-caja min-w-0" data-sync-card="{{ t.key }}"{% if marca %} data-sync="{{ marca.state }}"{% endif %}>
+      <a href="/movimientos?cuenta={{ t.key }}" class="inicio-tile" data-press>
+        <span class="inicio-tile-cabecera">
+          <span class="inicio-tile-nombre truncate">{{ t.name }}</span>
+          <span class="visually-hidden">: ver sus movimientos. </span>
+          {{- icon("chevron_right", class="inicio-tile-flecha") }}
+          {{- icon("sync", class="inicio-tile-gira") }}
+        </span>
+        <span class="inicio-tile-saldo tabular-nums{% if partes[0]|length > 6 %} inicio-tile-saldo--largo{% endif %}">{{ partes[0] }}<span class="inicio-tile-dec">,{{ partes[1] }} €</span></span>
+        <span class="inicio-tile-sub">
+          <span class="inicio-tile-etq">
+            {%- if t.colchon %}Colchón real{% if t.warn %}{{ icon("warning", fill=True) }}<span class="visually-hidden"> (sin restar todo)</span>{% endif %}
+            {%- else %}Gastado en {{ mes_corto }}{% endif -%}
+          </span>
+          <span class="inicio-tile-valor tabular-nums{% if t.colchon %} {{ 'text-warning' if t.cents < 0 else 'text-primary' }}{% endif %}">{{ t.cents|eur }}</span>
+        </span>
+      </a>
+      {%- if sy.show %}
+      <button type="button" class="inicio-tile-aviso" data-sync-why data-name="{{ t.name }}" data-reason="{{ marca.reason if marca and marca.state == 'failed' else '' }}"{% if not (marca and marca.state == 'failed') %} hidden{% endif %}>
+        {{- icon("warning", fill=True) }}<span class="visually-hidden">{{ t.name }} no se ha actualizado. Ver por qué.</span>
+      </button>
+      {%- endif %}
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- if sy.show %}
+  <form method="post" action="/sincronizar/todo" class="inicio-sync" data-sync-form>
+    <span class="font-body text-label-sm text-on-surface-variant min-w-0 truncate" role="status" data-sync-text>
+      {%- if sy.running %}Sincronizando…{% elif sy.last %}Actualizado {{ sy.last }}{% endif -%}
+    </span>
+    <button type="submit" class="btn btn--ghost btn--small" data-sync-button data-press{% if sy.running %} aria-disabled="true"{% endif %}>{{ icon("sync") }}<span>Actualizar</span></button>
+  </form>
+  {%- endif %}
+  {%- if colchon.missing_fx %}
+  <p class="font-body text-label-sm text-warning flex items-start gap-gutter-xs">
+    <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">warning</span>
+    <span class="min-w-0">Falta el cambio de {{ colchon.missing_fx_names|join(", ") }}: no está restado y el colchón sale más alto de lo real.</span>
+  </p>
+  {%- endif %}
+</div>
+{%- endif %}
+
+{# ───────── 4. Acciones rápidas ───────── #}
+<nav class="inicio-acciones" aria-label="Acciones rápidas">
+  <a href="/movimientos/nuevo?tipo=gasto" data-sheet class="inicio-accion inicio-accion--principal" data-press>
+    <span class="inicio-accion-icono">{{ icon("add") }}</span>
+    <span class="inicio-accion-texto">Añadir gasto</span>
+  </a>
+  <a href="/ahorro/retirada/nueva" data-sheet class="inicio-accion" data-press>
+    <span class="inicio-accion-icono">{{ icon("arrow_outward") }}</span>
+    <span class="inicio-accion-texto">Retirada de ahorro</span>
+  </a>
+  <a href="/categorias" class="inicio-accion" data-press>
+    <span class="inicio-accion-icono">{{ icon("donut_large") }}</span>
+    <span class="inicio-accion-texto">Gastos por categoría</span>
+  </a>
+</nav>
+
+{# ───────── 5. Próximos pagos: esta semana y la que viene (app/proximos.py) ───────── #}
+{%- if prox and prox.hay_algo %}
+{%- set n_aviso = prox.aviso_dias %}
+{%- set en_dias = "hoy o mañana" if n_aviso == 1 else "en los próximos " ~ n_aviso ~ " días" %}
+{#- Una suma que sale a tu favor (recibes más de lo que te cobran) se enseña igual en la fila, en el grupo y en el total: «+5,00 €». #}
+{%- macro prox_suma(cents) %}{% if cents < 0 %}<span class="text-primary">+{{ (-cents)|eur }}</span>{% else %}{{ cents|eur }}{% endif %}{% endmacro %}
+<section aria-labelledby="inicio-prox-titulo" class="flex flex-col gap-gutter-sm">
+  <div class="flex items-center justify-between gap-gutter-md min-h-[28px]">
+    <h2 id="inicio-prox-titulo" class="font-body text-title-md text-on-surface">Próximos pagos</h2>
+    {%- if prox.aviso_count %}
+    <span class="font-body text-label-sm px-gutter-sm py-gutter-xs rounded-full shrink-0 whitespace-nowrap text-primary bg-secondary-container tabular-nums">{{ prox.aviso_count }} {{ en_dias }}</span>
+    {%- endif %}
+  </div>
+  {%- if prox.filas %}
+  {%- for g in prox.grupos %}
+  <div class="flex flex-col gap-gutter-xs">
+    <div class="flex items-baseline justify-between gap-gutter-md px-gutter-xs">
+      <h3 class="font-body text-label-lg {{ 'text-warning' if g.key == 'vencidas' else 'text-on-surface-variant' }}">{{ g.title }}</h3>
+      <span class="font-body text-label-sm text-on-surface-variant tabular-nums">{{ prox_suma(g.cents) }}</span>
+    </div>
+    <ul class="list bg-surface-container rounded-lg divide-y divide-outline-variant border border-outline-variant overflow-hidden">
+      {%- for f in g.filas %}
+      <li class="list-row">
+        <a href="{{ f.href }}" class="list-row-inner px-gutter-lg py-gutter-md min-h-[64px] flex items-center justify-between gap-gutter-md" data-press>
+          <div class="flex items-center gap-gutter-md min-w-0 flex-1">
+            <div class="w-10 h-10 rounded-md bg-surface-container-high flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined {{ 'text-warning' if f.overdue else ('text-primary' if f.warn else 'text-on-surface-variant') }}" aria-hidden="true">{{ f.icon }}</span>
+            </div>
+            <div class="flex flex-col min-w-0 flex-1">
+              <span class="font-body text-title-md text-on-surface truncate">{{ f.title }}</span>
+              <span class="font-body text-label-sm truncate tabular-nums {{ 'text-warning' if f.overdue else ('text-primary' if f.warn else 'text-on-surface-variant') }}">
+                {%- if f.overdue %}<span class="font-semibold">Vencida</span> {{ f.when }} · {{ f.day|fecha_corta }}
+                {%- else %}<span class="{{ 'font-semibold' if f.warn }}">{{ f.when|capitalize }}</span> · {{ f.date_text }}{% endif -%}
+              </span>
+              {#- La cuenta no se corta nunca: si no cabe en la misma línea que «Cuota 2 de 4 · Proveedor», baja a la siguiente. #}
+              <span class="font-body text-label-sm text-on-surface-variant tabular-nums flex flex-wrap gap-x-gutter-xs min-w-0">
+                <span class="truncate max-w-full">{{ f.label }} ·</span> <span class="shrink-0">{{ f.account }}</span>
+              </span>
+            </div>
+          </div>
+          <div class="flex flex-col items-end shrink-0">
+            {%- if f.cents is none %}
+            <span class="font-body text-title-md tabular-nums text-warning">Sin cambio</span>
+            {%- elif f.cents < 0 %}
+            <span class="font-body text-title-md tabular-nums text-primary">+{{ (-f.cents)|eur }}</span>
+            {%- else %}
+            <span class="font-body text-title-md tabular-nums text-on-surface">{{ f.cents|eur }}</span>
+            {%- endif %}
+            {%- if f.differs %}<span class="font-body text-label-sm text-on-surface-variant tabular-nums">te cobran {{ f.charge_cents|eur }}</span>{% endif %}
+          </div>
+        </a>
+      </li>
+      {%- endfor %}
+    </ul>
+  </div>
+  {%- endfor %}
+  {%- set futuros = prox.filas|length - prox.vencidas_count %}
+  {%- if futuros %}
+  <p class="flex items-baseline justify-between gap-gutter-md px-gutter-xs font-body text-label-lg text-on-surface">
+    <span class="min-w-0">Total hasta el {{ prox.ventana.fin|fecha_corta }}</span>
+    <span class="tabular-nums shrink-0">{{ prox_suma(prox.total_cents) }}</span>
+  </p>
+  {%- endif %}
+  {%- if futuros and prox.cargo_cents != prox.total_cents %}
+  <p class="font-body text-label-sm text-on-surface-variant px-gutter-xs tabular-nums">De tus cuentas salen {{ prox.cargo_cents|eur }}: la diferencia la recuperas (lo que recibes por compartir o te devuelven).</p>
+  {%- endif %}
+  {%- if prox.vencidas_count %}
+  <p class="font-body text-label-sm text-warning px-gutter-xs tabular-nums">{{ "Hay 1 cuota vencida" if prox.vencidas_count == 1 else "Hay " ~ prox.vencidas_count ~ " cuotas vencidas" }} sin marcar como pagada{{ "" if prox.vencidas_count == 1 else "s" }} ({{ prox.vencidas_cents|eur }}), fuera del total.</p>
+  {%- endif %}
+  {%- for c in prox.saldos_cortos %}
+  <p class="font-body text-label-sm text-warning flex items-start gap-gutter-xs px-gutter-xs">
+    <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">warning</span>
+    <span class="min-w-0 tabular-nums">En {{ c.account }} hay {{ c.balance_cents|eur }} y {{ en_dias }} salen {{ c.due_cents|eur }}: faltan {{ c.falta_cents|eur }}.</span>
+  </p>
+  {%- endfor %}
+  {%- if prox.sin_cambio %}
+  <p class="font-body text-label-sm text-warning px-gutter-xs">Algún pago no tiene tipo de cambio y no está sumado.</p>
+  {%- endif %}
+  {%- else %}
+  <p class="font-body text-body-md text-on-surface-variant px-gutter-xs">No tienes pagos esta semana ni la que viene.
+    {%- if prox.siguiente %} El siguiente es {{ prox.siguiente.title }}, el {{ prox.siguiente.date_text }}.{% endif %}</p>
+  {%- endif %}
+</section>
+{%- endif %}
+
+{%- if not vacio %}
+{# ───────── 6. Últimos movimientos ───────── #}
+<section aria-labelledby="inicio-mov-titulo" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Últimos movimientos", "Ver todos" if recientes else None, "/movimientos", id="inicio-mov-titulo") }}
+  {%- if recientes %}
+  {% call list() %}
+    {%- for t in recientes %}
+    {%- if t.is_transfer %}
+      {%- set sub = "Traspaso · " ~ t.day|dia_relativo %}
+    {%- elif t.kind == "reembolso" %}
+      {#- Un reembolso se dice con palabras, no solo con el signo: «Reembolso de ropa». El día va
+          lo primero: en un móvil la línea se corta por el final («Reembolso de suscripciones»
+          ya la llena) y el día, que es lo que se mira en un reembolso, no puede perderse. -#}
+      {%- set sub = t.day|dia_relativo ~ " · " ~ (("Reembolso de " ~ t.category_name|lower) if t.category_name else "Reembolso") ~ " · " ~ t.account_name %}
+    {%- else %}
+      {%- set sub = (t.category_name or t.kind_label) ~ " · " ~ t.account_name ~ " · " ~ t.day|dia_relativo %}
+    {%- endif %}
+    {{ list_row(t.title, sub, icon=t.icon, amount_cents=t.signed_cents, muted=t.is_transfer, sheet="/movimientos/" ~ t.id) }}
+    {%- endfor %}
+  {% endcall %}
+  {%- else %}
+  {{ empty_state("receipt_long", "Aún no hay movimientos", "Apunta tu primer gasto y aparecerá aquí.", action_label="Añadir gasto", action_sheet="/movimientos/nuevo?tipo=gasto") }}
+  {%- endif %}
+</section>
+
+{# ───────── 7. Reparto del mes ───────── #}
+<section aria-labelledby="inicio-reparto-titulo" class="flex flex-col gap-gutter-sm">
+  {%- if reparto_sin_poner %}
+  <a href="/ajustes/reparto" data-sheet class="bg-secondary-container text-on-secondary-container rounded-lg px-gutter-md py-gutter-sm font-body text-body-md flex items-start gap-gutter-sm" data-press>
+    <span class="material-symbols-outlined text-[20px] shrink-0 mt-[1px]" aria-hidden="true">tune</span>
+    <span class="min-w-0">Todavía no has puesto tu reparto mensual (nómina, día de cobro, ahorro…). Toca aquí para ponerlo: sin él, estas cuentas salen a cero.</span>
+  </a>
+  {%- endif %}
+  <div class="flex items-end justify-between gap-gutter-md">
+    <div class="flex flex-col min-w-0">
+      <h2 id="inicio-reparto-titulo" class="font-body text-title-md text-on-surface">Reparto del mes</h2>
+      <span class="font-body text-label-sm text-on-surface-variant tabular-nums truncate">Del {{ reparto.start|fecha_corta }} al {{ reparto.end|fecha_corta }}</span>
+    </div>
+    <span class="font-body text-label-sm {{ 'text-primary' if reparto_hechos == reparto_filas|length else 'text-on-surface-variant' }} tabular-nums shrink-0">{{ reparto_hechos }} de {{ reparto_filas|length }} hechos</span>
+  </div>
+  <div class="inicio-pasos" aria-hidden="true">
+    {%- for f in reparto_filas %}<span{% if f.state == "hecho" %} data-on{% elif f.state == "parcial" %} data-half{% endif %}></span>{% endfor %}
+  </div>
+  <ul class="list bg-surface-container rounded-lg divide-y divide-outline-variant border border-outline-variant overflow-hidden">
+    {%- for f in reparto_filas %}
+    <li class="px-gutter-lg py-gutter-md min-h-[60px] flex items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-md min-w-0">
+        {%- if f.state == "hecho" %}
+        <span class="material-symbols-outlined text-primary shrink-0" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">check_circle</span>
+        {%- elif f.state == "parcial" %}
+        <span class="material-symbols-outlined text-on-surface-variant shrink-0" aria-hidden="true">timelapse</span>
+        {%- else %}
+        <span class="material-symbols-outlined text-outline shrink-0" aria-hidden="true">radio_button_unchecked</span>
+        {%- endif %}
+        <div class="flex flex-col min-w-0">
+          <span class="font-body text-title-md text-on-surface truncate">{{ f.title }}</span>
+          {%- if f.href %}
+          <a href="{{ f.href }}" data-sheet class="font-body text-label-sm text-link text-primary truncate">{{ f.subtitle }}</a>
+          {%- else %}
+          <span class="font-body text-label-sm text-on-surface-variant tabular-nums truncate">{{ f.subtitle }}</span>
+          {%- endif %}
+        </div>
+      </div>
+      <span class="font-body text-label-lg tabular-nums shrink-0 {{ 'text-on-surface' if f.state == 'hecho' else 'text-on-surface-variant' }}">
+        {%- if f.always_ratio or f.state == "parcial" %}{{ (f.done_cents|eur_short)[:-2] }} / {{ f.expected_cents|eur_short }}
+        {%- elif f.state == "hecho" %}{{ f.done_cents|eur_short }}
+        {%- else %}{{ f.expected_cents|eur_short }}{% endif -%}
+      </span>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+
+{# ───────── 8. Cargos (suscripciones y cuotas) que aún se pagan este mes: el resumen del mes ───────── #}
+{%- if cargos or not vacio %}
+<section aria-labelledby="inicio-cargos-titulo" class="flex flex-col gap-gutter-sm">
+  <div class="flex items-center justify-between gap-gutter-md min-h-[28px]">
+    <h2 id="inicio-cargos-titulo" class="font-body text-title-md text-on-surface">Cargos pendientes este mes</h2>
+    {%- if cargos %}<span class="font-body text-label-lg text-on-surface-variant tabular-nums shrink-0">{{ cargos_total|eur }}</span>{% endif %}
+  </div>
+  {%- if cargos %}
+  {% call list() %}
+    {%- for c in cargos %}
+    {%- set sub = c.label ~ " · " ~ c.day|fecha_corta ~ " · " ~ c.account %}
+    {%- if c.cents is none %}
+    {{ list_row(c.title, sub, icon=c.icon, amount="Sin cambio", amount_tone="warning", href=c.href) }}
+    {%- else %}
+    {{ list_row(c.title, sub, icon=c.icon, amount_cents=c.cents, sign="none", href=c.href) }}
+    {%- endif %}
+    {%- endfor %}
+  {% endcall %}
+  {%- if cargos_resto %}
+  <p class="font-body text-label-sm text-on-surface-variant tabular-nums">Y {{ cargos_resto }} más, {{ "incluido" if cargos_resto == 1 else "incluidos" }} en el total.</p>
+  {%- endif %}
+  {%- if cargos_sin_cambio %}
+  <p class="font-body text-label-sm text-warning">Algún cargo no tiene tipo de cambio y no está sumado al total.</p>
+  {%- endif %}
+  {%- else %}
+  <p class="bg-surface-container-low rounded-lg border border-outline-variant px-gutter-lg py-gutter-md font-body text-body-md text-on-surface-variant flex items-center gap-gutter-sm">
+    <span class="material-symbols-outlined text-primary shrink-0" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">check_circle</span>
+    <span class="min-w-0">No queda ningún cargo fijo pendiente este mes.</span>
+  </p>
+  {%- endif %}
+  <div class="grid grid-cols-2 gap-gutter-sm">
+    <a href="/suscripciones" class="btn btn--secondary btn--small" data-press>{{ icon("autorenew") }}<span>Pagos mensuales</span></a>
+    <a href="/aplazados" class="btn btn--secondary btn--small" data-press>{{ icon("event_repeat") }}<span>Pagos aplazados</span></a>
+  </div>
+</section>
+{%- endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+{%- if sync and sync.show %}
+<script>
+/* Sincronizar todo: el botón «Actualizar» (también con teclado) y, en pantallas táctiles, tirar
+   hacia abajo desde arriba del todo. El estado lo lleva el servidor (routes/sincronizar.py): este
+   script solo arranca la tanda, pregunta cómo va y pinta cada tarjeta. Se vuelve a ejecutar cada
+   vez que se monta Inicio; si hay una tanda en marcha, la sigue. */
+(function () {
+  var root = Hucha.root();
+  var box = root.querySelector('[data-sync-root]');
+  if (!box || !box.hasAttribute('data-sync-on')) return;
+  var form = box.querySelector('[data-sync-form]');
+  var button = box.querySelector('[data-sync-button]');
+  var label = box.querySelector('[data-sync-text]');
+  var tiles = box.querySelector('.inicio-tiles');
+  var ptr = root.querySelector('[data-ptr]');
+  var html = document.documentElement;
+  var HEAD = { 'X-Requested-With': 'Hucha', 'Accept': 'application/json' };
+  var STEP = 140;                 /* ms entre tarjeta y tarjeta cuando varias acaban a la vez */
+  var cards = {}, seen = {}, fresh = {}, alive = true, busy = false, timer = null, fails = 0;
+  var idleText = label ? label.textContent : '';
+
+  Array.prototype.forEach.call(box.querySelectorAll('[data-sync-card]'), function (li) {
+    var key = li.getAttribute('data-sync-card');
+    cards[key] = li;
+    if (li.hasAttribute('data-sync')) seen[key] = li.getAttribute('data-sync');
+  });
+
+  function setBusy(on, text) {
+    busy = on;
+    /* aria-disabled y no disabled: un botón desactivado pierde el foco del teclado */
+    if (button) { if (on) button.setAttribute('aria-disabled', 'true'); else button.removeAttribute('aria-disabled'); }
+    if (tiles) { if (on) tiles.setAttribute('aria-busy', 'true'); else tiles.removeAttribute('aria-busy'); }
+    if (label) label.textContent = on ? 'Sincronizando…' : (text == null ? idleText : text);
+  }
+
+  function setBalance(li, a) {
+    var el = li.querySelector('.inicio-tile-saldo');
+    if (!el || a.whole == null) return;
+    var dec = document.createElement('span');
+    dec.className = 'inicio-tile-dec';
+    dec.textContent = a.dec;
+    el.textContent = a.whole;
+    el.appendChild(dec);
+    el.classList.toggle('inicio-tile-saldo--largo', a.whole.length > 6);
+  }
+
+  function sweep(li, n) {
+    var tile = li.querySelector('.inicio-tile');
+    if (!tile) return;
+    tile.removeAttribute('data-sweep');
+    void tile.offsetWidth;                                   /* para que la animación empiece de nuevo */
+    tile.style.setProperty('--sweep-delay', (n * STEP) + 'ms');
+    tile.setAttribute('data-sweep', '');
+    setTimeout(function () { tile.removeAttribute('data-sweep'); }, 900 + n * STEP);
+  }
+
+  /* Pinta lo que haya cambiado desde la última vez (el saldo de cada tarjeta, en cuanto llega).
+     La onda de luz NO sale tarjeta a tarjeta: se apunta en `fresh` qué cuentas ha visto ESTA
+     pantalla pasar de «consultando» a «hecho» y, al acabar la tanda, pasa una sola vez por todas
+     ellas, de izquierda a derecha (waveAll). */
+  function paint(st) {
+    var accounts = st.accounts || {};
+    Object.keys(cards).forEach(function (key) {
+      var li = cards[key], a = accounts[key], before = seen[key];
+      if (!a || !a.connected || a.state === before) return;
+      seen[key] = a.state;
+      var why = li.querySelector('[data-sync-why]');
+      if (why) why.hidden = a.state !== 'failed';
+      if (a.state === 'waiting' || a.state === 'syncing' || a.state === 'failed') li.setAttribute('data-sync', a.state);
+      else li.removeAttribute('data-sync');
+      if (a.state === 'failed' && why) why.setAttribute('data-reason', a.reason || '');
+      if (a.state === 'done') {
+        setBalance(li, a);
+        if (before === 'waiting' || before === 'syncing' || before === 'pre') fresh[key] = true;
+      }
+    });
+  }
+
+  /* La onda final: por las tarjetas recién actualizadas, en el orden en que están en pantalla. */
+  function waveAll() {
+    var n = 0;
+    Object.keys(cards).forEach(function (key) {
+      if (fresh[key] && seen[key] === 'done') sweep(cards[key], n++);
+    });
+    fresh = {};
+    return n;
+  }
+
+  function finish(st) {
+    var swept = waveAll();
+    setBusy(false, 'Actualizado ahora mismo');
+    if (st.summary) Hucha.toast(st.summary, { kind: st.summary_kind || 'ok' });
+    /* El resto de Inicio (totales, próximos pagos, últimos movimientos) se repinta cuando las
+       ondas han terminado y no hay una hoja abierta encima. El scroll no se mueve. */
+    var focused = document.activeElement === button;
+    (function later(ms) {
+      timer = setTimeout(function () {
+        if (!alive) return;
+        if (html.classList.contains('is-locked')) { later(600); return; }
+        alive = false;
+        Promise.resolve(Hucha.refresh()).then(function () {
+          var again = focused && document.querySelector('#view [data-sync-button]');
+          if (again) again.focus({ preventScroll: true });
+        });
+      }, ms);
+    })(swept ? 950 + swept * STEP : 250);
+  }
+
+  function ask(url, options) {
+    return fetch(url, options).then(function (res) {
+      if (Hucha.loginNeeded(res)) { alive = false; return null; }
+      if (!res.ok) throw new Error('estado');
+      return res.json();
+    });
+  }
+
+  function poll() {
+    if (!alive) return;
+    ask('/sincronizar/estado', { headers: HEAD, credentials: 'same-origin' }).then(function (st) {
+      if (!st || !alive) return;
+      fails = 0;
+      paint(st);
+      if (st.running) timer = setTimeout(poll, 700);
+      else finish(st);
+    }).catch(function () {
+      if (!alive) return;
+      fails += 1;
+      if (fails >= 5) { setBusy(false); Hucha.toast('No se ha podido saber cómo va la sincronización.', { kind: 'error' }); return; }
+      timer = setTimeout(poll, 1500);
+    });
+  }
+
+  function go() {
+    if (busy || !alive) return Promise.resolve();
+    setBusy(true);
+    return ask('/sincronizar/todo', { method: 'POST', headers: HEAD, credentials: 'same-origin' }).then(function (st) {
+      if (!st || !alive) return;
+      if (!st.started && st.reason !== 'en_marcha') {          /* sin conexión, hace un momento, nada conectado */
+        setBusy(false);
+        Hucha.toast(st.message, { kind: st.kind || 'aviso' });
+        return;
+      }
+      if (st.started) Object.keys(st.accounts || {}).forEach(function (key) {
+        if (st.accounts[key].connected && st.accounts[key].state !== 'failed') seen[key] = 'pre';
+      });
+      paint(st);
+      if (st.running) timer = setTimeout(poll, 500);
+      else finish(st);
+    }).catch(function () {
+      if (!alive) return;
+      setBusy(false);
+      Hucha.toast('No se ha podido empezar a sincronizar. Comprueba la conexión.', { kind: 'error' });
+    });
+  }
+
+  if (form) form.addEventListener('submit', function (ev) { ev.preventDefault(); go(); });
+  box.addEventListener('click', function (ev) {
+    var why = ev.target.closest ? ev.target.closest('[data-sync-why]') : null;
+    if (!why) return;
+    ev.preventDefault();
+    Hucha.toast((why.getAttribute('data-name') || 'Esta cuenta') + ': ' + (why.getAttribute('data-reason') || 'no se ha podido actualizar.'),
+                { kind: 'aviso', duration: 6000 });
+  });
+
+  /* ── Tirar hacia abajo (solo táctil) ──
+     Solo cuenta si el gesto empieza con la página arriba del todo, con un dedo, sin hoja ni
+     teclado abiertos, y va hacia abajo más que hacia los lados. En cuanto el dedo sube o la
+     página se ha movido, se suelta y el scroll normal sigue su curso. */
+  var cleanup = [];
+  if (ptr && (('ontouchstart' in window) || navigator.maxTouchPoints > 0)) {
+    var THRESHOLD = 64, MAX = 96, SLOP = 10;
+    var y0 = 0, x0 = 0, tracking = false, pulling = false, dist = 0;
+    var free = function () {
+      return !busy && alive && window.scrollY <= 0 && !html.classList.contains('is-locked') && !html.classList.contains('kb-open');
+    };
+    var draw = function (d) {
+      ptr.style.setProperty('--ptr-y', (d - 48) + 'px');
+      ptr.style.setProperty('--ptr-o', String(Math.min(1, d / 40)));
+      ptr.style.setProperty('--ptr-r', Math.round(d * 3) + 'deg');
+      ptr.classList.toggle('is-armed', d >= THRESHOLD);
+    };
+    var hide = function () {
+      ptr.classList.remove('is-dragging', 'is-armed', 'is-busy');
+      ptr.style.removeProperty('--ptr-y'); ptr.style.removeProperty('--ptr-o'); ptr.style.removeProperty('--ptr-r');
+    };
+    var drop = function () { tracking = false; if (pulling) { pulling = false; hide(); } };
+    var onStart = function (ev) {
+      tracking = false; pulling = false;
+      if (ev.touches.length !== 1 || !free()) return;
+      var t = ev.target;
+      if (t && t.closest && t.closest('input, textarea, select, [contenteditable], .no-scrollbar')) return;
+      y0 = ev.touches[0].clientY; x0 = ev.touches[0].clientX; dist = 0; tracking = true;
+    };
+    var onMove = function (ev) {
+      if (!tracking) return;
+      if (ev.touches.length !== 1) { drop(); return; }
+      var dy = ev.touches[0].clientY - y0, dx = ev.touches[0].clientX - x0;
+      if (!pulling) {
+        if (dy < 0 || window.scrollY > 0 || Math.abs(dx) > Math.abs(dy)) { if (dy < -4 || Math.abs(dx) > SLOP || window.scrollY > 0) drop(); return; }
+        if (!free()) { drop(); return; }
+        if (ev.cancelable) ev.preventDefault();              /* ni rebote ni «recargar» del navegador */
+        if (dy < SLOP) return;
+        pulling = true;
+        ptr.classList.add('is-dragging');
+      }
+      if (ev.cancelable) ev.preventDefault();
+      dist = Math.max(0, Math.min(MAX, (dy - SLOP) * 0.5));
+      draw(dist);
+    };
+    var onEnd = function () {
+      if (!tracking) return;
+      tracking = false;
+      if (!pulling) return;
+      pulling = false;
+      ptr.classList.remove('is-dragging');
+      if (dist < THRESHOLD) { hide(); return; }
+      draw(56);
+      ptr.classList.add('is-busy');
+      go().then(hide, hide);
+    };
+    html.classList.add('inicio-ptr-on');
+    document.addEventListener('touchstart', onStart, { passive: true });
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd);
+    document.addEventListener('touchcancel', drop);
+    cleanup.push(function () {
+      html.classList.remove('inicio-ptr-on');
+      document.removeEventListener('touchstart', onStart);
+      document.removeEventListener('touchmove', onMove);
+      document.removeEventListener('touchend', onEnd);
+      document.removeEventListener('touchcancel', drop);
+    });
+  }
+
+  Hucha.onLeave(function () {
+    alive = false;
+    clearTimeout(timer);
+    cleanup.forEach(function (fn) { fn(); });
+  });
+
+  if (box.hasAttribute('data-sync-running')) { setBusy(true); poll(); }
+})();
+</script>
+{%- endif %}
+{% endblock %}

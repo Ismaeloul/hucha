@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, field, primary_button, badge %}
+{% set tab = "" %}
+{% set title = "Reparto del mes" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header("Reparto del mes", "Ajustes", back_href="/ajustes") }}
+
+<p class="font-body text-body-md text-on-surface-variant">
+  Cómo se reparte la nómina cada mes. Lo que sobra es tu colchón en Boursobank para suscripciones, transporte, móvil y algún capricho.
+</p>
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+<form method="post" action="/ajustes/reparto" class="flex flex-col gap-gutter-lg" data-ajustes-reparto>
+  <section class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+    <div class="grid grid-cols-5 gap-gutter-sm">
+      {{ field("Nómina al mes", "salary", form.salary, inputmode="decimal", suffix="€", placeholder="1800,00", required=True,
+               class="col-span-3", attrs='autocomplete="off"') }}
+      {{ field("Día de cobro", "payday", form.payday, type="number", required=True, class="col-span-2",
+               attrs='min="1" max="31" inputmode="numeric"') }}
+    </div>
+    {# ── Cuál de los ingresos es la nómina (repo.is_salary). Las sugerencias se calculan aquí, sin Claude. ── #}
+    <div class="field flex flex-col gap-gutter-xs min-w-0" id="nomina">
+      <input type="hidden" name="salary_match_sent" value="1">
+      <label for="reparto-concepto" class="font-body text-label-lg text-on-surface">Concepto de tu nómina</label>
+      <textarea id="reparto-concepto" name="salary_match" rows="2" maxlength="400" autocomplete="off" autocapitalize="off" spellcheck="false"
+                aria-describedby="reparto-concepto-msg" placeholder="El nombre de tu empresa, como sale en la transferencia"
+                class="w-full min-h-[48px] bg-surface-container-low border border-outline-variant rounded-lg px-gutter-md py-gutter-sm font-body text-[16px] leading-[22px] text-on-surface placeholder:text-outline focus:border-primary focus:ring-0 transition-colors duration-state-change ease-state-change">{{ form.salary_match or "" }}</textarea>
+      <span id="reparto-concepto-msg" class="font-body text-label-sm text-on-surface-variant">
+        {%- if nomina.mode == "concepto" -%}
+        Cuento como nómina solo los ingresos de Boursobank cuyo concepto contiene esto. Cualquier otro dinero que entre es un ingreso normal.
+        {%- elif nomina.mode == "falta" -%}
+        Todavía no sé cuál es tu nómina. Como Boursobank llega del banco, ya no cuento como nómina cualquier ingreso: dime cuál es.
+        {%- else -%}
+        Boursobank la llevas a mano: mientras esto esté vacío, cuento como nómina todos los ingresos que apuntes en ella.
+        {%- endif %}
+        Vale con el nombre de tu empresa: palabras enteras, tal como salen en la transferencia; da igual mayúsculas, acentos, puntos o el «VIR SEPA» del principio. No pongas fechas ni referencias: cambian cada mes. Si tienes más de una, una por línea.
+      </span>
+    </div>
+    {%- if nomina.dia_sugerido %}
+    <p class="font-body text-label-sm text-on-surface-variant -mt-gutter-sm">Tu nómina suele llegar hacia el día {{ nomina.dia_sugerido }}. Si lo pones como día de cobro, el periodo empezará cuando llega.</p>
+    {%- endif %}
+    {%- if nomina.candidatos %}
+    <div class="flex flex-col gap-gutter-xs" data-nomina-sugerencias>
+      <span class="font-body text-label-lg text-on-surface">Transferencias que se repiten cada mes</span>
+      <ul class="list rounded-lg divide-y divide-outline-variant border border-outline-variant overflow-hidden">
+        {%- for c in nomina.candidatos %}
+        <li class="px-gutter-md py-gutter-md flex flex-col items-start gap-gutter-sm min-w-0">
+          <div class="flex flex-col min-w-0 max-w-full">
+            <span class="font-body text-body-md text-on-surface break-words">{{ c.phrase }}</span>
+            <span class="font-body text-label-sm text-on-surface-variant tabular-nums">{{ c.count }} veces · unos {{ c.typical_cents|eur }} · hacia el día {{ c.typical_day }}</span>
+          </div>
+          {%- if c.matched %}
+          {{ badge("Es tu nómina", "mint") }}
+          {%- else %}
+          <button type="submit" form="reparto-nomina-form" name="phrase" value="{{ c.phrase }}"
+                  class="btn btn--secondary btn--small" data-press>Esta es mi nómina</button>
+          {%- endif %}
+        </li>
+        {%- endfor %}
+      </ul>
+      <span class="font-body text-label-sm text-on-surface-variant">«Esta es mi nómina» guarda solo eso. Si has cambiado algo más en esta hoja, pulsa antes «Guardar reparto».</span>
+    </div>
+    {%- elif nomina.mode == "falta" %}
+    <p class="font-body text-label-sm text-on-surface-variant -mt-gutter-sm">Aún no veo ninguna transferencia que se repita cada mes. Cuando llegue tu próxima nómina aparecerá aquí.</p>
+    {%- endif %}
+    {{ field("Para mamá", "mom", form.mom, inputmode="decimal", suffix="€", placeholder="200,00", attrs='autocomplete="off"') }}
+    {{ field("Al ahorro (LEP y Livret A)", "savings", form.savings, inputmode="decimal", suffix="€", placeholder="900,00",
+             hint="Lo que no se toca.", attrs='autocomplete="off"') }}
+    {{ field("A Revolut cada semana", "revolut_weekly", form.revolut_weekly, inputmode="decimal", suffix="€", placeholder="35,00",
+             attrs='autocomplete="off" data-semanal') }}
+    <p class="font-body text-label-sm text-on-surface-variant tabular-nums -mt-gutter-sm" data-revolut-mes></p>
+  </section>
+
+  <div data-colchon-box class="bg-secondary-container rounded-lg px-gutter-md py-gutter-md flex items-center justify-between gap-gutter-sm" aria-live="polite">
+    <span class="font-body text-label-lg text-on-secondary-container">Te queda de colchón</span>
+    <span data-colchon class="font-headline text-headline-md text-primary tabular-nums">—</span>
+  </div>
+
+  <section class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+    {{ field("Swile al mes", "swile_monthly", form.swile_monthly, inputmode="decimal", suffix="€", placeholder="240,00",
+             hint="Tickets de comida. Van aparte: no salen de la nómina.", attrs='autocomplete="off"') }}
+  </section>
+
+  {{ primary_button("Guardar reparto", icon="check") }}
+</form>
+{# Los botones «Esta es mi nómina» de arriba envían ESTE formulario (atributo form): así Intro en un campo sigue guardando el reparto. #}
+<form id="reparto-nomina-form" method="post" action="/ajustes/reparto/nomina" hidden></form>
+
+<script>
+(function () {
+  const root = Hucha.root();
+  const form = root.querySelector('form[data-ajustes-reparto]');
+  if (!form) return;
+  const SEMANAS = {{ semanas_mes|tojson }};
+  const v = (n) => Hucha.parseAmount(form.elements[n].value) || 0;
+  const out = root.querySelector('[data-colchon]'), box = root.querySelector('[data-colchon-box]');
+  const rmes = root.querySelector('[data-revolut-mes]');
+  function calcular() {
+    const revolutMes = Math.round(v('revolut_weekly') * SEMANAS * 100) / 100;
+    rmes.textContent = revolutMes > 0 ? '≈ ' + Hucha.eur(revolutMes) + ' al mes' : '';
+    const colchon = v('salary') - v('mom') - v('savings') - revolutMes;
+    out.textContent = Hucha.eur(colchon);
+    const negativo = colchon < 0;
+    out.classList.toggle('text-primary', !negativo);
+    out.classList.toggle('text-warning', negativo);
+    box.classList.toggle('bg-secondary-container', !negativo);
+    box.classList.toggle('bg-warning-container', negativo);
+  }
+  form.addEventListener('input', calcular);
+  calcular();
+})();
+</script>
+{% endblock %}

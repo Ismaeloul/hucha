@@ -1,0 +1,162 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Hucha · los colores (ÚNICO sitio donde se escriben)
+
+   Cada color es una variable --rgb-<nombre> con sus tres canales separados por
+   espacios, para poder darle transparencia: rgb(var(--rgb-primary) / .2).
+   Tailwind (tailwind.config.js) y app.css solo leen estas variables.
+
+   Dos paletas con los MISMOS nombres:
+     :root                      tema claro (el de por defecto)
+     html[data-tema="oscuro"]   tema oscuro (los colores de siempre)
+
+   <html data-tema="claro|oscuro"> lo pone el servidor (ajuste `theme`); con el
+   ajuste en «auto», el script de _head.html elige según el dispositivo.
+
+   Para añadir un color: una línea aquí en CADA paleta, el nombre en
+   tailwind.config.js (TOKENS) y, si se usa como texto, su pareja en
+   scripts/check_contrast.py. Ver docs/GUIA_HUCHA.md §12.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  color-scheme: light;
+
+  /* marca */
+  --rgb-primary: 0 106 72;
+  --rgb-on-primary: 255 255 255;
+  --rgb-primary-container: 0 84 57;
+  --rgb-on-primary-container: 255 255 255;
+  --rgb-primary-dim: 150 208 180;
+  --rgb-secondary: 42 133 98;
+  --rgb-on-secondary: 255 255 255;
+  --rgb-secondary-container: 206 240 222;
+  --rgb-on-secondary-container: 6 56 38;
+
+  /* avisos */
+  --rgb-warning: 133 79 0;
+  --rgb-on-warning: 255 255 255;
+  --rgb-warning-container: 255 232 184;
+  --rgb-on-warning-container: 69 43 0;
+  --rgb-error: 179 28 28;
+  --rgb-on-error: 255 255 255;
+  --rgb-error-container: 255 218 214;
+  --rgb-on-error-container: 105 0 5;
+
+  /* superficies: fondo de la página, y la escalera de tarjetas */
+  --rgb-background: 242 246 243;
+  --rgb-on-background: 20 28 24;
+  --rgb-surface: 242 246 243;
+  --rgb-surface-dim: 222 229 224;
+  --rgb-surface-bright: 255 255 255;
+  --rgb-surface-container-lowest: 255 255 255;
+  --rgb-surface-container-low: 245 248 246;
+  --rgb-surface-container: 255 255 255;
+  --rgb-surface-container-high: 232 239 235;
+  --rgb-surface-container-highest: 219 228 223;
+  --rgb-on-surface: 20 28 24;
+  --rgb-on-surface-strong: 0 0 0;
+  --rgb-on-surface-variant: 63 73 68;
+  --rgb-outline: 92 104 98;
+  --rgb-outline-variant: 205 215 209;
+
+  /* avisos breves (toasts): superficie invertida */
+  --rgb-inverse-surface: 38 48 43;
+  --rgb-inverse-on-surface: 236 242 237;
+  --rgb-inverse-primary: 90 240 179;
+  --rgb-toast-error: 255 218 214;
+  --rgb-on-toast-error: 65 0 2;
+  --rgb-toast-error-icon: 186 26 26;
+  --rgb-toast-warning: 253 230 138;
+  --rgb-on-toast-warning: 43 27 0;
+  --rgb-toast-warning-icon: 138 90 0;
+
+  /* tarjeta protagonista de Inicio (degradado), brillos, sombras y velos */
+  --rgb-hero-1: 198 240 218;
+  --rgb-hero-2: 224 246 234;
+  --rgb-hero-3: 240 249 244;
+  --rgb-sheen: 255 255 255;
+  --rgb-shadow: 12 32 22;
+  --rgb-scrim: 20 28 24;
+  --a-shadow: 0.16;        /* opacidad de las sombras */
+  --a-scrim: 0.42;         /* opacidad del velo tras hojas y confirmaciones */
+  --a-glow: 0;             /* resplandor de color tras cifras e iconos (solo luce sobre oscuro) */
+
+  /* categorías (icono de cada movimiento, anillo de Categorías) */
+  --rgb-cat-comida: 0 113 77;
+  --rgb-cat-suscripciones: 62 108 86;
+  --rgb-cat-transporte: 3 105 161;
+  --rgb-cat-ocio: 109 40 217;
+  --rgb-cat-hogar: 143 86 6;
+  --rgb-cat-ropa: 190 24 93;
+  --rgb-cat-salud: 198 40 40;
+  --rgb-cat-familia: 186 62 12;
+  --rgb-cat-otros: 92 104 98;
+}
+
+html[data-tema="oscuro"] {
+  color-scheme: dark;
+
+  --rgb-primary: 90 240 179;
+  --rgb-on-primary: 0 56 37;
+  --rgb-primary-container: 52 211 153;
+  --rgb-on-primary-container: 0 56 37;
+  --rgb-primary-dim: 47 90 71;
+  --rgb-secondary: 157 210 182;
+  --rgb-on-secondary: 0 56 37;
+  --rgb-secondary-container: 28 80 58;
+  --rgb-on-secondary-container: 184 239 209;
+
+  --rgb-warning: 251 191 36;
+  --rgb-on-warning: 43 27 0;
+  --rgb-warning-container: 69 43 0;
+  --rgb-on-warning-container: 253 230 138;
+  --rgb-error: 255 180 171;
+  --rgb-on-error: 105 0 5;
+  --rgb-error-container: 147 0 10;
+  --rgb-on-error-container: 255 218 214;
+
+  --rgb-background: 14 21 17;
+  --rgb-on-background: 221 228 221;
+  --rgb-surface: 14 21 17;
+  --rgb-surface-dim: 9 16 12;
+  --rgb-surface-bright: 51 59 54;
+  --rgb-surface-container-lowest: 9 16 12;
+  --rgb-surface-container-low: 22 29 25;
+  --rgb-surface-container: 26 33 29;
+  --rgb-surface-container-high: 36 44 39;
+  --rgb-surface-container-highest: 47 54 50;
+  --rgb-on-surface: 221 228 221;
+  --rgb-on-surface-strong: 255 255 255;
+  --rgb-on-surface-variant: 187 202 192;
+  --rgb-outline: 133 148 139;
+  --rgb-outline-variant: 47 54 50;
+
+  --rgb-inverse-surface: 227 234 227;
+  --rgb-inverse-on-surface: 16 23 19;
+  --rgb-inverse-primary: 11 122 82;
+  --rgb-toast-error: 255 218 214;
+  --rgb-on-toast-error: 65 0 2;
+  --rgb-toast-error-icon: 186 26 26;
+  --rgb-toast-warning: 253 230 138;
+  --rgb-on-toast-warning: 43 27 0;
+  --rgb-toast-warning-icon: 138 90 0;
+
+  --rgb-hero-1: 24 54 40;
+  --rgb-hero-2: 21 32 27;
+  --rgb-hero-3: 17 24 20;
+  --rgb-sheen: 255 255 255;
+  --rgb-shadow: 0 0 0;
+  --rgb-scrim: 3 7 5;
+  --a-shadow: 0.5;
+  --a-scrim: 0.66;
+  --a-glow: 1;
+
+  --rgb-cat-comida: 90 240 179;
+  --rgb-cat-suscripciones: 157 210 182;
+  --rgb-cat-transporte: 125 211 252;
+  --rgb-cat-ocio: 196 181 253;
+  --rgb-cat-hogar: 253 230 138;
+  --rgb-cat-ropa: 249 168 212;
+  --rgb-cat-salud: 252 165 165;
+  --rgb-cat-familia: 253 186 116;
+  --rgb-cat-otros: 133 148 139;
+}

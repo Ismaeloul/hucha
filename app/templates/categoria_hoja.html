@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, card, hero_figure, list, list_row, section_title, progress_bar, alert, field, primary_button, secondary_button, empty_state %}
+{% set tab = "inicio" %}
+{% set title = cat.name %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header(cat.name, "Categoría · " ~ (first|mes_nombre) ~ " " ~ first.year, back_href="/categorias") }}
+
+{% call card() %}
+  {% call hero_figure("Gastado este mes" if es_actual else "Gastado en " ~ (first|mes_nombre), sp.spent_cents, size="md", tone="warning" if sp.over else "default") %}
+    {%- if sp.count %}<span class="font-body text-label-sm text-on-surface-variant tabular-nums">{{ sp.count }} movimiento{{ "" if sp.count == 1 else "s" }}</span>{% endif %}
+    {%- if sp.refunds_cents %}<span class="font-body text-label-sm text-on-surface-variant tabular-nums">Incluye −{{ sp.refunds_cents|eur }} de reembolsos</span>{% endif %}
+  {% endcall %}
+  {%- if cat.monthly_limit_cents %}
+  <div class="flex flex-col gap-gutter-xs">
+    {{ progress_bar(sp.spent_cents, cat.monthly_limit_cents, tone="auto", label="Límite mensual") }}
+    <span class="font-body text-label-sm tabular-nums {{ 'text-warning' if sp.over else 'text-on-surface-variant' }}">
+      {%- if sp.over %}Te has pasado {{ (-sp.remaining_cents)|eur }} del límite de {{ cat.monthly_limit_cents|eur }}{% else %}Quedan {{ sp.remaining_cents|eur }} del límite de {{ cat.monthly_limit_cents|eur }}{% endif -%}
+    </span>
+  </div>
+  {%- endif %}
+{% endcall %}
+
+<section class="flex flex-col gap-gutter-sm">
+  {{ section_title("Últimos movimientos", "Ver todos", "/movimientos?categoria=" ~ cat.key) }}
+  {%- if not txs %}
+  <p class="font-body text-body-md text-on-surface-variant">No hay gastos de esta categoría en {{ first|mes_nombre }}.</p>
+  {%- else %}
+  {% call list() %}
+    {%- for t in txs %}
+    {{ list_row(t.title, t.day|dia_relativo ~ " · " ~ t.account_name, amount_cents=t.signed_cents, sign="none", sheet="/movimientos/" ~ t.id) }}
+    {%- endfor %}
+  {% endcall %}
+  {%- endif %}
+</section>
+
+{%- if editable %}
+<form method="post" action="/categorias/{{ cat.key }}/limite" class="flex flex-col gap-gutter-md bg-surface-container rounded-xl border border-outline-variant p-gutter-xl">
+  <h2 class="font-body text-title-md text-on-surface">Límite mensual</h2>
+  {%- if error %}{{ alert(error) }}{% endif %}
+  <input type="hidden" name="mes" value="{{ mes_q }}">
+  {{ field("Máximo al mes", "limit", form.limit, placeholder="0,00", inputmode="decimal", suffix="€", attrs='autocomplete="off"', hint="Te avisaremos al acercarte, sin bloquear nada.") }}
+  {{ primary_button("Guardar límite" if cat.monthly_limit_cents else "Poner límite") }}
+  {%- if cat.monthly_limit_cents %}
+  {{ secondary_button("Quitar límite", icon="block", type="submit", name="quitar", value="1", attrs='formnovalidate') }}
+  {%- endif %}
+</form>
+{%- endif %}
+{% endblock %}

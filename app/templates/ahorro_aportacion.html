@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, field, option_group, amount_input, primary_button, progress_bar %}
+{% set tab = "ahorro" %}
+{% set title = "Aportar al ahorro" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header("Aportar al ahorro", "De Boursobank a tu ahorro", back_href="/ahorro") }}
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+<form method="post" action="/ahorro/aportacion/nueva" class="flex flex-col gap-gutter-lg">
+  {%- if form.token %}<input type="hidden" name="token" value="{{ form.token }}">{% endif %}
+
+  {{ amount_input("amount", form.amount, label="¿Cuánto aportas?",
+                  hint=("Previsto al mes: " ~ planned|eur_short ~ (" · llevas " ~ done|eur ~ " desde el " ~ period_start|fecha_corta if done else "")) if planned else None) }}
+
+  <section class="bg-surface-container rounded-xl p-gutter-lg border border-outline-variant flex flex-col gap-gutter-md">
+    {{ option_group("¿A qué libreta?", "to", libretas, form.to) }}
+    <div class="flex items-center justify-between gap-gutter-md min-h-[44px] font-body text-body-md">
+      <span class="text-on-surface-variant">Sale de</span>
+      <span class="text-on-surface tabular-nums truncate">Boursobank · {{ balances.boursobank|eur }}</span>
+    </div>
+    {{ field("Fecha", "date", form.date, type="date", attrs='min="2000-01-01" max="2100-12-31"') }}
+    {{ field("Nota (opcional)", "note", form.note, placeholder="Ej. Paga extra", attrs='autocomplete="off" maxlength="200"') }}
+  </section>
+
+  {{ primary_button("Aportar", icon="savings") }}
+</form>
+{% endblock %}

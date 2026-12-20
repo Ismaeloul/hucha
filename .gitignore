@@ -1,0 +1,27 @@
+.venv/
+data/
+__pycache__/
+*.zip
+node_modules/
+*.pem
+*.key
+.pytest_cache/
+swile-sesion.json
+swile-sesion.json.tmp
+
+# Todo lo que Hucha escribe JUNTO a la base de datos, esté donde esté (HUCHA_DB puede
+# apuntar fuera de data/): la base, sus copias y el código para crear la contraseña.
+*.db
+*.db-*
+*.db.*
+*.sqlite
+*.sqlite3
+copias/
+codigo-inicial.txt
+*.tmp
+.env
+.env.*
+
+# Configuración local de herramientas y maquetas de diseño (no son parte de la app)
+.claude/
+diseno-stitch/

@@ -1,0 +1,13 @@
+{
+  "name": "hucha-css",
+  "private": true,
+  "description": "Solo para compilar app/static/tailwind.css. El servidor de Hucha no necesita Node.",
+  "scripts": {
+    "css": "tailwindcss -c tailwind.config.js -i app/static/tailwind.src.css -o app/static/tailwind.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/container-queries": "^0.1.1",
+    "@tailwindcss/forms": "^0.5.9",
+    "tailwindcss": "^3.4.17"
+  }
+}

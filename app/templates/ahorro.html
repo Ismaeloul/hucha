@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, card, hero_figure, primary_button, secondary_button, section_title, empty_state, badge, progress_bar, icon %}
+{% set tab = "ahorro" %}
+{% set title = "Ahorro" %}
+{% set depth = 0 %}
+{% block view %}
+<style>
+  .ahorro-chart { width: 100%; height: auto; display: block; overflow: visible; }
+  .ahorro-line { fill: none; stroke: var(--c-primary); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  .ahorro-area { fill: url(#ahorro-grad); }
+  .ahorro-dot { fill: var(--c-surface); stroke: var(--c-primary); stroke-width: 2; transition: r 200ms cubic-bezier(.2,0,0,1); }
+  .ahorro-dot.is-on { fill: var(--c-primary); }
+  .ahorro-guide { stroke: var(--c-outline); stroke-width: 1; stroke-dasharray: 2 3; opacity: 0; transition: opacity 150ms ease-out; }
+  .ahorro-guide.is-on { opacity: .6; }
+  .ahorro-bar-in { fill: var(--c-primary); opacity: .85; }
+  .ahorro-bar-out { fill: var(--c-outline); opacity: .7; }
+  .ahorro-bar-in, .ahorro-bar-out { transform-box: fill-box; transform-origin: 50% 100%; }
+  .ahorro-base { stroke: var(--c-outline-variant); stroke-width: 1; }
+  .is-entering .ahorro-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ahorro-draw 900ms cubic-bezier(.2,0,0,1) 120ms forwards; }
+  .is-entering .ahorro-area { opacity: 0; animation: ahorro-fade 600ms ease-out 500ms forwards; }
+  .is-entering .ahorro-bar-in, .is-entering .ahorro-bar-out { transform: scaleY(0); animation: ahorro-grow 500ms cubic-bezier(.2,0,0,1) forwards; animation-delay: calc(200ms + var(--i, 0) * 60ms); }
+  @keyframes ahorro-draw { to { stroke-dashoffset: 0; } }
+  @keyframes ahorro-fade { to { opacity: 1; } }
+  @keyframes ahorro-grow { to { transform: scaleY(1); } }
+  .ahorro-months { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .ahorro-month { min-height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 9999px;
+                  color: var(--c-on-variant); font-size: 12px; line-height: 16px; font-weight: 500; text-transform: capitalize;
+                  transition: color 150ms ease-out, background-color 150ms ease-out; }
+  .ahorro-month[aria-pressed="true"] { color: var(--c-primary); font-weight: 600; }
+  .ahorro-readout { min-height: 40px; }
+  .ahorro-share { height: 4px; border-radius: 9999px; background: var(--c-surface-highest); overflow: hidden; }
+  .ahorro-share > span { display: block; height: 100%; background: var(--c-primary); border-radius: inherit; }
+  .ahorro-legend { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+</style>
+
+{{ page_header("Lo que no se toca", "Ahorro") }}
+
+{# ───────── total y libretas ───────── #}
+{% call card(pad="md") %}
+  {{ hero_figure("Total ahorrado", total, tone="primary", size="lg") }}
+  <div class="grid grid-cols-2 gap-gutter-md">
+    {%- for l in libretas %}
+    {%- set share = (100 * l.balance_cents / total) if total > 0 and l.balance_cents > 0 else 0 %}
+    <a href="/movimientos?cuenta={{ l.key }}" class="bg-surface-container-low rounded-lg p-gutter-md border border-outline-variant flex flex-col gap-gutter-xs min-w-0 min-h-[44px] card--link" data-press>
+      <span class="font-body text-label-sm text-on-surface-variant flex items-center justify-between gap-gutter-xs">
+        <span class="truncate">{{ l.name }}</span>
+        {{ icon("chevron_right", class="text-[16px] text-outline") }}
+      </span>
+      <span class="font-headline text-[20px] leading-[26px] font-semibold text-on-surface tabular-nums truncate" title="{{ l.balance_cents|eur }}">{{ l.balance_cents|eur }}</span>
+      <span class="ahorro-share" aria-hidden="true"><span style="width: {{ share|round(1) }}%"></span></span>
+      <span class="font-body text-label-sm text-outline tabular-nums">{% if total > 0 %}{{ share|round|int }} % del total{% else %}Sin saldo{% endif %}</span>
+    </a>
+    {%- endfor %}
+  </div>
+{% endcall %}
+
+{# ───────── objetivo: llenar el LEP (app/consejo.py) ───────── #}
+{% call card(pad="md", sheet="/ahorro/lep") %}
+  <div class="flex items-center justify-between gap-gutter-md">
+    <span class="font-body text-label-lg text-on-surface-variant">Objetivo: llenar el LEP</span>
+    <span class="font-body text-label-sm text-on-surface-variant tabular-nums shrink-0">{{ lep.saldo_cents|eur_short }} de {{ lep.techo_cents|eur_short }}</span>
+  </div>
+  {{ progress_bar(lep.saldo_cents if lep.saldo_cents > 0 else 0, lep.techo_cents, label="Saldo del LEP sobre su tope") }}
+  <p class="font-body text-body-md text-on-surface tabular-nums" data-lep-texto>{{ lep.texto }}</p>
+  {%- if not lep.lleno %}
+  <p class="font-body text-label-sm text-on-surface-variant tabular-nums">
+    {%- if lep.mes_lleno and lep.base == "aportaciones" %}Ritmo: {{ lep.ritmo_cents|eur }} al mes, la media de tus últimos {{ lep.meses }} {{ "mes completo" if lep.meses == 1 else "meses completos" }}.
+    {%- elif lep.mes_lleno %}Ritmo: {{ lep.ritmo_cents|eur }} al mes, lo que manda apartar tu reparto.
+    {%- else %}Primero el LEP; el Livret A, cuando esté lleno.{% endif %}
+  </p>
+  {%- endif %}
+{% endcall %}
+
+<div class="grid grid-cols-2 gap-gutter-sm">
+  {{ primary_button("Aportar", icon="add", sheet="/ahorro/aportacion/nueva") }}
+  {{ secondary_button("Retirada", icon="remove", sheet="/ahorro/retirada/nueva") }}
+</div>
+
+{# ───────── aportación del mes ───────── #}
+{% call card(pad="md") %}
+  <div class="flex items-start justify-between gap-gutter-md">
+    <div class="flex flex-col gap-gutter-xs min-w-0">
+      <span class="font-body text-label-lg text-on-surface-variant">Aportado este mes</span>
+      <p class="font-headline text-headline-md text-on-surface tabular-nums truncate">
+        {{ done|eur }}{% if planned > 0 %}<span class="font-body text-body-md text-on-surface-variant"> de {{ planned|eur_short }}</span>{% endif %}
+      </p>
+    </div>
+    {%- if planned > 0 and done >= planned %}
+    {{ badge("Hecho", "mint") }}
+    {%- endif %}
+  </div>
+  {%- if done_out > 0 %}
+  {#- La cifra de arriba es neta: aquí, sin ruido, lo que ha entrado y lo que ha salido. #}
+  <p class="font-body text-label-sm text-on-surface-variant tabular-nums">Aportado {{ done_in|eur }} · Retirado {{ done_out|eur }}</p>
+  {%- endif %}
+  {%- if planned > 0 %}
+  {{ progress_bar(done, planned, label="Aportado este mes sobre lo previsto") }}
+  <p class="font-body text-label-sm text-on-surface-variant tabular-nums">
+    {%- if done >= planned %}Ya has aportado lo de este mes. Desde el {{ period_start|fecha_corta }}.
+    {%- elif done > 0 %}Faltan {{ (planned - done)|eur }} para lo previsto. Desde el {{ period_start|fecha_corta }}.
+    {%- elif done_out > 0 %}En neto no has aportado nada desde el {{ period_start|fecha_corta }}, día de cobro.
+    {%- else %}Aún no has aportado nada desde el {{ period_start|fecha_corta }}, día de cobro.{% endif -%}
+  </p>
+  {%- else %}
+  <p class="font-body text-label-sm text-on-surface-variant">
+    No tienes fijada una cantidad al mes.
+    <a href="/ajustes/reparto" data-sheet class="text-link text-primary">Fijarla</a>
+  </p>
+  {%- endif %}
+{% endcall %}
+
+{# ───────── evolución ───────── #}
+<section aria-labelledby="ahorro-evo" class="flex flex-col gap-gutter-sm">
+  {%- if has_activity %}
+  {% call card(pad="md") %}
+    <div class="flex items-center justify-between gap-gutter-md">
+      <h2 id="ahorro-evo" class="font-body text-title-md text-on-surface">Evolución · 6 meses</h2>
+      <span class="font-body text-label-sm {{ 'text-primary' if change_cents > 0 else 'text-on-surface-variant' }} tabular-nums shrink-0">{{ change_cents|eur_signed }}</span>
+    </div>
+
+    <div data-ahorro-chart>
+      <svg class="ahorro-chart" viewBox="0 0 {{ chart.width }} 124" role="img"
+           aria-label="Saldo del ahorro en los últimos seis meses: de {{ months[0].balance_cents|eur }} en {{ month_names[months[0].month - 1] }} a {{ months[-1].balance_cents|eur }} en {{ month_names[months[-1].month - 1] }}">
+        <defs>
+          <linearGradient id="ahorro-grad" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" style="stop-color: var(--c-primary)" stop-opacity=".28"/>
+            <stop offset="100%" style="stop-color: var(--c-primary)" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        {%- for p in chart.points %}
+        <line class="ahorro-guide{{ ' is-on' if loop.last }}" data-i="{{ loop.index0 }}" x1="{{ p.x }}" x2="{{ p.x }}" y1="4" y2="{{ chart.base }}"/>
+        {%- endfor %}
+        <path class="ahorro-area" d="{{ chart.area }}"/>
+        <polyline class="ahorro-line" pathLength="1" points="{{ chart.line }}"/>
+        {%- for p in chart.points %}
+        <circle class="ahorro-dot{{ ' is-on' if loop.last }}" data-i="{{ loop.index0 }}" cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 4.5 if loop.last else 3 }}"/>
+        {%- endfor %}
+        <line class="ahorro-base" x1="0" x2="{{ chart.width }}" y1="{{ chart.base }}" y2="{{ chart.base }}"/>
+        {%- for b in chart.bars %}
+        {%- if b.in_h %}<rect class="ahorro-bar-in" style="--i: {{ loop.index0 }}" x="{{ b.in_x }}" y="{{ (chart.base - b.in_h)|round(1) }}" width="6" height="{{ b.in_h }}" rx="1.5"/>{% endif %}
+        {%- if b.out_h %}<rect class="ahorro-bar-out" style="--i: {{ loop.index0 }}" x="{{ b.out_x }}" y="{{ (chart.base - b.out_h)|round(1) }}" width="6" height="{{ b.out_h }}" rx="1.5"/>{% endif %}
+        {%- endfor %}
+      </svg>
+
+      <div class="ahorro-months" role="group" aria-label="Elegir mes">
+        {%- for m in months %}
+        <button type="button" class="ahorro-month" data-i="{{ loop.index0 }}" aria-pressed="{{ 'true' if loop.last else 'false' }}"
+                data-title="{{ month_names[m.month - 1]|capitalize }}{% if m.year != months[-1].year %} {{ m.year }}{% endif %}"
+                data-balance="{{ m.balance_cents|eur }}"
+                data-in="{{ m.in_cents|eur }}" data-out="{{ m.out_cents|eur }}"
+                data-has-in="{{ 1 if m.in_cents else 0 }}" data-has-out="{{ 1 if m.out_cents else 0 }}">{{ m.label }}</button>
+        {%- endfor %}
+      </div>
+
+      {%- set last = months[-1] %}
+      <div class="ahorro-readout flex items-end justify-between gap-gutter-md pt-gutter-xs border-t border-outline-variant mt-gutter-xs" aria-live="polite">
+        <div class="flex flex-col min-w-0 pt-gutter-sm">
+          <span class="font-body text-label-sm text-on-surface-variant" data-r-title>{{ month_names[last.month - 1]|capitalize }}</span>
+          <span class="font-headline text-title-md text-on-surface tabular-nums truncate" data-r-balance>{{ last.balance_cents|eur }}</span>
+        </div>
+        <div class="flex flex-col items-end shrink-0 font-body text-label-sm tabular-nums">
+          <span class="text-primary flex items-center gap-gutter-xs"><span class="ahorro-legend bg-primary" aria-hidden="true"></span>Aportado <span data-r-in>{{ last.in_cents|eur }}</span></span>
+          <span class="text-on-surface-variant flex items-center gap-gutter-xs"><span class="ahorro-legend bg-outline" aria-hidden="true"></span>Retirado <span data-r-out>{{ last.out_cents|eur }}</span></span>
+        </div>
+      </div>
+    </div>
+  {% endcall %}
+  {%- else %}
+  <h2 id="ahorro-evo" class="visually-hidden">Evolución</h2>
+  {% call empty_state("savings", "Tu hucha está esperando", "Pon el saldo actual de tus libretas o haz tu primera aportación y aquí verás cómo crece mes a mes.", action_label="Aportar", action_sheet="/ahorro/aportacion/nueva") %}
+    <a href="/ajustes/saldos" data-sheet class="text-link font-body text-label-lg text-primary min-h-[44px] inline-flex items-center">Poner los saldos de hoy</a>
+  {% endcall %}
+  {%- endif %}
+</section>
+
+{# ───────── retiradas ───────── #}
+<section aria-labelledby="ahorro-ret" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Retiradas", link_label="Apuntar" if withdrawals else None, link_sheet="/ahorro/retirada/nueva", id="ahorro-ret") }}
+
+  {%- if pending > 0 %}
+  {% call card(tone="low", pad="sm", class="!rounded-lg") %}
+  <div class="flex items-center gap-gutter-md">
+    <div class="w-10 h-10 rounded-md bg-secondary-container text-primary flex items-center justify-center shrink-0">{{ icon("hourglass_top") }}</div>
+    <div class="flex flex-col min-w-0">
+      <span class="font-body text-label-sm text-on-surface-variant">Te deben</span>
+      <span class="font-headline text-headline-md text-on-surface tabular-nums truncate">{{ pending|eur }}</span>
+    </div>
+    <span class="font-body text-label-sm text-on-surface-variant text-right ml-auto">de {{ pending_count }} retirada{{ "" if pending_count == 1 else "s" }}</span>
+  </div>
+  {% endcall %}
+  {%- endif %}
+
+  {%- if not withdrawals %}
+  {{ empty_state("medical_services", "Ninguna retirada", "Si un día coges dinero del ahorro (el dentista, el médico…), apúntalo aquí y sabrás cuánto te tienen que devolver.", action_label="Apuntar retirada", action_sheet="/ahorro/retirada/nueva") }}
+  {%- else %}
+  <ul class="list bg-surface-container rounded-lg divide-y divide-outline-variant border border-outline-variant overflow-hidden" data-stagger>
+    {%- for w in withdrawals %}
+    <li class="list-row">
+      <a href="/ahorro/retirada/{{ w.id }}" data-sheet class="list-row-inner px-gutter-lg py-gutter-md flex flex-col gap-gutter-xs min-h-[64px]" data-press>
+        <span class="visually-hidden">Ver retirada: </span>
+        <div class="flex items-center justify-between gap-gutter-md">
+          <span class="font-body text-title-md text-on-surface truncate">{{ w.reason or "Retirada" }}</span>
+          <span class="font-body text-title-md text-on-surface tabular-nums shrink-0">{{ (-w.amount_cents)|eur }}</span>
+        </div>
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <span class="font-body text-label-sm text-on-surface-variant truncate tabular-nums">{{ w.account_name }} · {{ w.day|dia_relativo }}</span>
+          {%- if w.status == "reembolsado" %}{{ badge("Reembolsado", "mint") }}
+          {%- elif w.status == "pendiente" %}{{ badge("Pendiente · " ~ w.pending_cents|eur, "warning", class="tabular-nums") }}
+          {%- elif w.status == "parcial" %}{{ badge("Parcial · faltan " ~ w.pending_cents|eur, "warning", class="tabular-nums") }}
+          {%- else %}{{ badge("Sin reembolso") }}{% endif %}
+        </div>
+      </a>
+    </li>
+    {%- endfor %}
+  </ul>
+  <p class="font-body text-label-sm text-outline px-gutter-xs">El ahorro también está para esto: aquí ves lo que vuelve.</p>
+  {%- endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const root = Hucha.root();
+  const box = root.querySelector('[data-ahorro-chart]');
+  if (!box) return;
+  const buttons = box.querySelectorAll('.ahorro-month');
+  const q = (sel) => box.querySelector(sel);
+  function select(i) {
+    buttons.forEach((b) => b.setAttribute('aria-pressed', b.dataset.i === String(i) ? 'true' : 'false'));
+    box.querySelectorAll('.ahorro-dot').forEach((c) => {
+      const on = c.dataset.i === String(i);
+      c.classList.toggle('is-on', on);
+      c.setAttribute('r', on ? '4.5' : '3');
+    });
+    box.querySelectorAll('.ahorro-guide').forEach((g) => g.classList.toggle('is-on', g.dataset.i === String(i)));
+    const b = buttons[i];
+    q('[data-r-title]').textContent = b.dataset.title;
+    q('[data-r-balance]').textContent = b.dataset.balance;
+    q('[data-r-in]').textContent = b.dataset.in;
+    q('[data-r-out]').textContent = b.dataset.out;
+  }
+  buttons.forEach((b) => b.addEventListener('click', () => select(Number(b.dataset.i))));
+})();
+</script>
+{% endblock %}

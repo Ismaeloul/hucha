@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, card, badge, alert, select_field, icon %}
+{% set tab = "" %}
+{% set title = "Cuentas de " ~ bank.name %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ page_header(bank.name, "Qué cuenta es cuál", back_href="/banco") }}
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+{%- if not accounts %}
+{{ alert(bank.name ~ " ha dado el permiso, pero no ha devuelto ninguna cuenta.", "warning") }}
+{% call card(pad="md") %}
+  <h2 class="font-body text-title-md text-on-surface">Por qué suele pasar</h2>
+  <p class="font-body text-body-md text-on-surface-variant">
+    Tu aplicación de Enable Banking funciona en modo restringido: solo puede leer las cuentas que enlazaste en su panel
+    con «Activate by linking accounts». Si esta cuenta de {{ bank.name }} no se enlazó allí, el banco contesta con la lista vacía.
+  </p>
+  <p class="font-body text-body-md text-on-surface-variant">
+    Enlázala en el panel de Enable Banking y vuelve a pedir el permiso desde Hucha. Mientras tanto, {{ bank.name }} sigue a mano.
+  </p>
+{% endcall %}
+<a href="https://enablebanking.com/cp/applications" target="_blank" rel="noopener" class="btn btn--secondary w-full" data-press>{{ icon("open_in_new") }}<span>Abrir el panel de Enable Banking</span></a>
+<a href="/banco/conectar/{{ key }}" class="btn btn--primary w-full" data-press>{{ icon("autorenew") }}<span>Pedir el permiso otra vez</span></a>
+
+{%- else %}
+<p class="font-body text-body-md text-on-surface-variant">
+  Estas son las cuentas que ha devuelto {{ bank.name }}. Di cuál es cada una en Hucha, o «No usar».
+  Al guardar se importan el saldo y todos los movimientos que el banco deje ver.
+</p>
+{%- if savings_missing %}
+{{ alert("Boursobank no ha ofrecido ninguna cuenta de ahorro. " ~ missing|join(" y ") ~ " se siguen llevando a mano: su saldo lo pones tú.", "warning") }}
+{%- elif missing %}
+{{ alert("En la lista no hay ninguna cuenta que parezca " ~ missing|join(" ni ") ~ ". Si no está, se sigue llevando a mano.", "neutral") }}
+{%- endif %}
+
+<form method="post" action="/banco/cuentas/{{ key }}" class="flex flex-col gap-gutter-lg" data-follow>
+  {%- for a in accounts %}
+  {% call card(pad="md") %}
+    <div class="flex items-start justify-between gap-gutter-md">
+      <div class="flex flex-col min-w-0">
+        <span class="font-body text-title-md text-on-surface truncate">{{ a.name or a.product or "Cuenta sin nombre" }}</span>
+        <span class="font-body text-label-lg text-on-surface-variant tabular-nums">
+          {{ a.tipo }}{% if a.product and a.product != a.name %} · {{ a.product }}{% endif %}{% if a.iban_tail %} · acaba en {{ a.iban_tail }}{% endif %}
+        </span>
+      </div>
+      {{ badge("EUR" if a.usable else a.currency, "neutral" if a.usable else "warning") }}
+    </div>
+    {%- if a.usable %}
+    {{ select_field("En Hucha es", "cuenta_" ~ a.id, options, a.value) }}
+    {%- else %}
+    <input type="hidden" name="cuenta_{{ a.id }}" value="">
+    <p class="font-body text-label-lg text-on-surface-variant">No está en euros: Hucha no la usa.</p>
+    {%- endif %}
+  {% endcall %}
+  {%- endfor %}
+  <p class="font-body text-label-lg text-on-surface-variant">
+    El saldo de las cuentas que elijas pasa a ser el que diga el banco. La descarga puede tardar un minuto: el historial completo suele estar disponible solo durante la primera hora tras dar el permiso.
+  </p>
+  <button type="submit" class="btn btn--primary w-full" data-press>{{ icon("download") }}<span>Guardar e importar</span></button>
+</form>
+{%- endif %}
+<div class="pb-gutter-xl"></div>
+{% endblock %}

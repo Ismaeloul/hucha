@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, field, option_group, toggle, amount_input, primary_button %}
+{% set tab = "ahorro" %}
+{% set title = "Editar retirada" if wd else "Nueva retirada" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header(title, "He cogido dinero del ahorro" if not wd else wd.account_name, back_href=("/ahorro/retirada/" ~ wd.id) if wd else "/ahorro") }}
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+<form method="post" action="{{ action }}" class="flex flex-col gap-gutter-lg" data-ahorro-wd-form>
+  {%- if form.token %}<input type="hidden" name="token" value="{{ form.token }}">{% endif %}
+
+  {{ amount_input("amount", form.amount, label="¿Cuánto has cogido?", autofocus=not wd) }}
+
+  <section class="bg-surface-container rounded-xl p-gutter-lg border border-outline-variant flex flex-col gap-gutter-md">
+    {{ field("¿Para qué?", "reason", form.reason, placeholder="Ej. Dentista, médico, gafas", required=True, attrs='autocomplete="off" maxlength="120"') }}
+
+    {%- if wd %}
+    <div class="flex items-center justify-between gap-gutter-md min-h-[44px]">
+      <span class="font-body text-label-lg text-on-surface">Libreta</span>
+      <span class="font-body text-body-md text-on-surface-variant">{{ wd.account_name }}</span>
+    </div>
+    {%- else %}
+    {{ option_group("¿De qué libreta?", "account", libretas, form.account,
+                    hint="Ahora tienes " ~ balances.lep|eur ~ " en el LEP y " ~ balances.livret_a|eur ~ " en el Livret A.") }}
+    <p data-over hidden class="font-body text-label-sm text-on-surface-variant -mt-gutter-sm">Es más de lo que hay apuntado en esa libreta. Si el saldo no está al día, puedes corregirlo en Ajustes.</p>
+    {%- endif %}
+
+    {{ field("Fecha", "date", form.date, type="date", attrs='min="2000-01-01" max="2100-12-31"') }}
+  </section>
+
+  <section class="bg-surface-container rounded-xl p-gutter-lg border border-outline-variant flex flex-col gap-gutter-md">
+    {{ toggle("Espero que me lo devuelvan", "expects", form.expects, hint="El seguro, la mutua o quien sea") }}
+    <div data-expected-box{% if not form.expects %} hidden{% endif %} class="flex flex-col gap-gutter-md pt-gutter-md border-t border-outline-variant">
+      {{ field("¿Cuánto esperas recibir?", "expected", form.expected, placeholder="0,00", inputmode="decimal", suffix="€",
+               hint="Si lo dejas vacío, cuenta el importe entero.", attrs='autocomplete="off"') }}
+      {%- if wd and wd.refund_received_cents %}
+      <p class="font-body text-label-sm text-on-surface-variant tabular-nums">Ya te han devuelto {{ wd.refund_received_cents|eur }}.</p>
+      {%- endif %}
+    </div>
+  </section>
+
+  {{ primary_button("Guardar cambios" if wd else "Apuntar retirada") }}
+</form>
+
+<script>
+(function () {
+  const root = Hucha.root();
+  const form = root.querySelector('form[data-ahorro-wd-form]');
+  if (!form) return;
+  const BAL = {{ {"lep": balances.lep, "livret_a": balances.livret_a}|tojson }};
+  const amount = form.elements['amount'], expected = form.elements['expected'];
+  const box = root.querySelector('[data-expected-box]'), over = root.querySelector('[data-over]');
+  /* Mientras no lo toques, lo esperado sigue al importe */
+  let follow = !expected.value || expected.value === amount.value;
+  expected.addEventListener('input', () => { follow = false; });
+  function sync() {
+    box.hidden = !form.elements['expects'].checked;
+    if (follow && !box.hidden) expected.value = amount.value;
+    if (over) {
+      const acc = form.querySelector('input[name="account"]:checked');
+      const euros = Hucha.parseAmount(amount.value);
+      over.hidden = !(acc && euros !== null && euros * 100 > BAL[acc.value]);
+    }
+  }
+  form.addEventListener('input', sync);
+  form.addEventListener('change', sync);
+  sync();
+})();
+</script>
+{% endblock %}

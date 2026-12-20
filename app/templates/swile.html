@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, section_title, badge, alert, field, icon %}
+{% set tab = "" %}
+{% set title = "Conexión con Swile" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+<style>
+  .swile-pasos { counter-reset: paso; display: flex; flex-direction: column; gap: 12px; list-style: none; margin: 0; padding: 0; }
+  .swile-pasos > li { counter-increment: paso; display: flex; gap: 12px; align-items: flex-start; }
+  .swile-pasos > li::before {
+    content: counter(paso); flex: none; width: 24px; height: 24px; border-radius: 999px;
+    display: grid; place-items: center; font: 600 12px/1 var(--font-text, sans-serif);
+    background: var(--c-surface-highest); color: var(--c-on-variant);
+  }
+  .swile-ref { font-family: ui-monospace, monospace; font-size: 13px; word-break: break-all; user-select: all; }
+</style>
+
+{{ page_header("Tickets de comida · solo lectura", "Conexión con Swile", back_href="/ajustes") }}
+
+{%- if error %}
+{{ alert(error) }}
+{%- if error_ref %}
+<p class="font-body text-label-lg text-on-surface-variant">
+  Si quieres que el desarrollador lo mire, mándale solo este código: <span class="swile-ref text-on-surface">{{ error_ref }}</span>.
+  Nunca tu contraseña, ni un código de Swile, ni el valor de una cookie.
+</p>
+{%- endif %}
+{%- endif %}
+{%- if offline %}{{ alert("Hucha está arrancada en modo sin conexión: ahora mismo no puede hablar con Swile.", "warning") }}{% endif %}
+
+{# ───────── Estado real ───────── #}
+<section class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-sm" aria-labelledby="sw-estado">
+  <div class="flex items-center justify-between gap-gutter-md">
+    <h2 id="sw-estado" class="font-body text-title-md text-on-surface">Swile</h2>
+    {{ badge(sw.label, sw.tone) }}
+  </div>
+  {%- if sw.state == "conectada" %}
+  <ul class="flex flex-col gap-gutter-xs font-body text-label-lg text-on-surface-variant tabular-nums">
+    <li>{% if sw.last_sync_text %}Última sincronización: {{ sw.last_sync_text }}{% else %}Todavía no se ha sincronizado{% endif %}</li>
+    {%- if sw.history_from %}<li>Movimientos desde el {{ sw.history_from|fecha_corta }} de {{ sw.history_from[:4] }}</li>{% endif %}
+    <li>{% if sw.balance_ok %}El saldo ({{ account.balance_cents|eur }}) lo fija Swile en cada sincronización{% else %}El saldo lo sigues poniendo tú: Swile no ha dado uno que Hucha pueda leer con seguridad{% endif %}</li>
+  </ul>
+  {%- if sw.last_error %}
+  {{ alert("El último intento falló, pero la conexión sigue viva y Hucha volverá a probar sola: " ~ sw.last_error, "warning") }}
+  {%- endif %}
+  {%- elif sw.state == "caducada" %}
+  {{ alert("La sesión de Swile ha caducado o Swile la ha cerrado. Su saldo y sus movimientos ya no se actualizan solos: vuelve a llevarse a mano hasta que conectes otra vez. No se pierde nada de lo importado.", "warning") }}
+  {%- elif sw.state == "error" %}
+  {{ alert("La última sincronización falló y Swile vuelve a llevarse a mano hasta que una sincronización salga bien. " ~ (sw.last_error or ""), "warning") }}
+  {%- if sw.last_error_ref %}
+  <p class="font-body text-label-lg text-on-surface-variant">Código para el desarrollador: <span class="swile-ref text-on-surface">{{ sw.last_error_ref }}</span></p>
+  {%- endif %}
+  {%- else %}
+  <p class="font-body text-body-md text-on-surface-variant">Sin conectar: el saldo y los movimientos de Swile los pones tú a mano.</p>
+  {%- endif %}
+
+  {%- if sw.state in ("conectada", "error") %}
+  <div class="flex flex-col gap-gutter-sm pt-gutter-xs">
+    <form method="post" action="/swile/sincronizar" data-follow>
+      <button type="submit" class="btn btn--primary w-full" data-press>{{ icon("sync") }}<span>Sincronizar ahora</span></button>
+    </form>
+    {%- if has_report %}
+    <a href="/swile/informe" class="btn btn--secondary w-full" data-press>{{ icon("receipt_long") }}<span>Ver la última sincronización</span></a>
+    {%- endif %}
+  </div>
+  {%- endif %}
+  {%- if sw.connected %}
+  <form method="post" action="/swile/desconectar" data-follow
+        data-confirm="¿Desconectar Swile?"
+        data-confirm-text="Se borra de este ordenador la sesión guardada. Los movimientos ya importados se quedan y Swile vuelve a llevarse a mano."
+        data-confirm-action="Desconectar">
+    <button type="submit" class="btn btn--danger w-full" data-press>{{ icon("link_off") }}<span>Desconectar</span></button>
+  </form>
+  {%- endif %}
+</section>
+
+{# ───────── Lo que hay que saber antes ───────── #}
+<section class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-sm" aria-labelledby="sw-aviso">
+  <h2 id="sw-aviso" class="font-body text-title-md text-on-surface">Antes de conectar, lee esto</h2>
+  <ul class="flex flex-col gap-gutter-sm font-body text-body-md text-on-surface-variant list-disc pl-gutter-lg">
+    <li><strong class="text-on-surface">No es una conexión oficial.</strong> Swile no ofrece ninguna para particulares. Hucha usa la misma interfaz privada que usa la propia web de Swile cuando tú entras.</li>
+    <li><strong class="text-on-surface">Puede dejar de funcionar cualquier día</strong>, sin aviso, si Swile cambia su web. Si pasa, Hucha te lo dice, no inventa nada y Swile vuelve a llevarse a mano.</li>
+    <li><strong class="text-on-surface">Solo lectura.</strong> Hucha lee el saldo de tus tickets de comida y tus operaciones. No puede pagar, ni mover dinero, ni cambiar nada en tu cuenta de Swile.</li>
+    <li><strong class="text-on-surface">Las condiciones de Swile no lo autorizan expresamente.</strong> No mencionan programas como este, pero prohíben saltarse sus medidas de seguridad y estudiar por dentro su software, y Swile puede suspender un perfil si cree que se incumplen. Es un uso personal y de solo lectura con tu propia sesión, pero el riesgo existe y la decisión es tuya.</li>
+    <li><strong class="text-on-surface">Qué se guarda.</strong> Solo la sesión (dos tokens), en un fichero de este ordenador junto a la base de datos de Hucha. Tu contraseña de Swile no se guarda nunca.</li>
+    <li><strong class="text-on-surface">Todavía no está probado con Swile de verdad.</strong> Está hecho a partir de lo que se ha observado en su web; la primera prueba real es la tuya.</li>
+  </ul>
+</section>
+
+{%- if demo %}
+{{ alert("Estás viendo datos de ejemplo. Para conectar Swile hay que borrarlos antes, para que no se mezclen con los de verdad.", "warning") }}
+<form method="post" action="/ajustes/demo/borrar" data-follow
+      data-confirm="¿Borrar los datos de ejemplo?"
+      data-confirm-text="Se borran los movimientos, suscripciones y retiradas de ejemplo. Lo que hayas añadido tú y los saldos que hayas puesto a mano se quedan."
+      data-confirm-action="Borrar">
+  <button type="submit" class="btn btn--secondary w-full" data-press>{{ icon("delete_sweep") }}<span>Borrar datos de ejemplo</span></button>
+</form>
+{%- elif sw.state != "conectada" %}
+
+{# ───────── Forma 1: pegar el token de la sesión ───────── #}
+<section class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-md" aria-labelledby="sw-token">
+  <div class="flex items-center justify-between gap-gutter-md">
+    <h2 id="sw-token" class="font-body text-title-md text-on-surface">Forma 1: con tu sesión de la web</h2>
+    {{ badge("Recomendada", "mint") }}
+  </div>
+  <p class="font-body text-body-md text-on-surface-variant">
+    Tú entras en Swile como siempre, en su web, y le pasas a Hucha la llave de esa sesión. Hucha no ve tu contraseña en ningún momento. Se hace desde un ordenador.
+  </p>
+  <ol class="swile-pasos font-body text-body-md text-on-surface-variant">
+    <li><span>Abre <a href="https://team.swile.co" target="_blank" rel="noopener" class="text-link text-primary">team.swile.co</a> en Chrome, Edge o Firefox e inicia sesión.</span></li>
+    <li><span>Pulsa la tecla F12. En Chrome o Edge ve a la pestaña «Application»; en Firefox, a «Almacenamiento».</span></li>
+    <li><span>En la columna de la izquierda abre «Cookies» y elige la de team.swile.co.</span></li>
+    <li><span>Busca la fila que se llama <strong class="text-on-surface">lunchr:rt</strong> y copia su valor (unas 43 letras y cifras). No es la fila lunchr:jwt, que es mucho más larga.</span></li>
+    <li><span>Pégalo aquí abajo y pulsa Conectar.</span></li>
+  </ol>
+{%- if sin_cifrar %}
+  {{ alert("Estás usando Hucha por http, sin cifrar: lo que escribas aquí viaja en claro por la red. Si puedes, hazlo desde la dirección https de tu Hucha.", tone="warning") }}
+  {%- endif %}
+  <form method="post" action="/swile/token" class="flex flex-col gap-gutter-md" data-follow>
+    {{ field("Valor de lunchr:rt", "token", "", type="password", required=True,
+             hint="Es la llave de tu sesión de Swile: no se la mandes a nadie. Hucha la guarda solo en este ordenador y no la vuelve a enseñar.",
+             attrs='autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="600"') }}
+    <button type="submit" class="btn btn--primary w-full" data-press>{{ icon("link") }}<span>Conectar con esta sesión</span></button>
+  </form>
+  <p class="font-body text-label-sm text-on-surface-variant">Swile cambia esa llave cada vez que Hucha la usa, y Hucha guarda siempre la última. Tu sesión del navegador no debería cerrarse, pero no está comprobado.</p>
+</section>
+
+{# ───────── Forma 2: correo y contraseña ───────── #}
+<section class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-md" aria-labelledby="sw-clave">
+  <div class="flex items-center justify-between gap-gutter-md">
+    <h2 id="sw-clave" class="font-body text-title-md text-on-surface">Forma 2: con correo y contraseña</h2>
+    {{ badge("Sin confirmar", "warning") }}
+  </div>
+  <p class="font-body text-body-md text-on-surface-variant">
+    Escribes aquí tu correo y tu contraseña de Swile; Hucha los manda una sola vez a Swile para abrir la sesión y no los guarda. Swile te pedirá después un código de un solo uso (por correo o SMS) y lo escribes en la pantalla siguiente. No sabemos si Swile acepta este camino desde un programa: si lo rechaza, Hucha no insiste ni intenta saltarse ninguna comprobación; usa la forma 1.
+  </p>
+  <form method="post" action="/swile/entrar" class="flex flex-col gap-gutter-md" data-follow>
+    {{ field("Correo de Swile", "email", email, type="email", required=True, attrs='autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="200"') }}
+    {{ field("Contraseña de Swile", "password", "", type="password", required=True, attrs='autocomplete="off" maxlength="500"') }}
+    <button type="submit" class="btn btn--secondary w-full" data-press>{{ icon("login") }}<span>Entrar en Swile</span></button>
+  </form>
+  <p class="font-body text-label-sm text-on-surface-variant">Cada intento puede hacer que Swile te mande un código: no lo repitas muchas veces seguidas.</p>
+</section>
+{%- endif %}
+
+{# ───────── Si falla ───────── #}
+<section class="flex flex-col gap-gutter-xs" aria-labelledby="sw-falla">
+  {{ section_title("Si no funciona", id="sw-falla") }}
+  <p class="font-body text-body-md text-on-surface-variant">
+    Cuando algo falla, Hucha enseña un mensaje y un código que empieza por «SW-». Mándale al desarrollador ese código y qué estabas haciendo (qué forma de conectar, o si era una sincronización). Nada más: ni tu contraseña, ni un código de Swile, ni el valor de la cookie.
+  </p>
+</section>
+<div class="pb-gutter-xl"></div>
+{% endblock %}

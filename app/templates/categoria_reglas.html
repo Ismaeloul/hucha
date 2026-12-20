@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, section_title, badge, empty_state, icon %}
+{% set tab = "" %}
+{% set title = "Reglas de categorías" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ page_header("Ajustes", "Reglas de categorías", back_href="/ajustes") }}
+
+<p class="font-body text-body-md text-on-surface-variant">
+  Cuando pones a mano la categoría de un gasto, Hucha recuerda ese comercio y lo aplica a sus otros gastos.
+  Las reglas que pones tú mandan sobre las que sugiere Claude.
+</p>
+
+{%- macro rule_rows(items) %}
+<ul class="list bg-surface-container rounded-lg divide-y divide-outline-variant border border-outline-variant overflow-hidden">
+  {%- for r in items %}
+  <li class="flex items-center gap-gutter-md min-h-[64px] px-gutter-lg py-gutter-sm">
+    <div class="w-10 h-10 rounded-md bg-surface-container-high flex items-center justify-center shrink-0"{% if r.category_key %} style="color: {{ r.category_key|cat_color }}"{% endif %}>
+      <span class="material-symbols-outlined" aria-hidden="true">{{ r.category_icon }}</span>
+    </div>
+    <div class="flex flex-col min-w-0 flex-1">
+      <span class="font-body text-title-md text-on-surface truncate">{{ r.pattern }}</span>
+      <span class="font-body text-label-sm text-on-surface-variant truncate tabular-nums">{{ r.category_name }} · {{ r.source_label }}{% if r.hits %} · {{ r.hits }} uso{{ "" if r.hits == 1 else "s" }}{% endif %}</span>
+    </div>
+    <form method="post" action="/ajustes/reglas/{{ r.id }}/eliminar" class="shrink-0"
+          data-confirm="¿Borrar la regla de «{{ r.pattern }}»?"
+          data-confirm-text="Los movimientos que ya tienen categoría no cambian."
+          data-confirm-action="Borrar">
+      <button type="submit" class="icon-btn" data-press aria-label="Borrar la regla de {{ r.pattern }}">{{ icon("delete") }}</button>
+    </form>
+  </li>
+  {%- endfor %}
+</ul>
+{%- endmacro %}
+
+{% if not rules %}
+  {{ empty_state("rule", "Aún no hay reglas",
+                 "Cambia la categoría de un gasto en Movimientos y Hucha aprenderá ese comercio.") }}
+{% else %}
+  {%- if manual %}
+  <section class="flex flex-col gap-gutter-sm" aria-labelledby="reglas-tuyas">
+    {{ section_title("Aprendidas de ti", id="reglas-tuyas") }}
+    {{ rule_rows(manual) }}
+  </section>
+  {%- endif %}
+  {%- if claude %}
+  <section class="flex flex-col gap-gutter-sm" aria-labelledby="reglas-claude">
+    {{ section_title("Sugeridas por Claude", id="reglas-claude") }}
+    {{ rule_rows(claude) }}
+  </section>
+  {%- endif %}
+{% endif %}
+
+<p class="font-body text-label-sm text-outline px-gutter-xs pb-gutter-xl">
+  Además, Hucha trae {{ base_count }} suposiciones para comercios conocidos (supermercados, transporte, plataformas…).
+  Se usan solo si no hay una regla tuya o de Claude para ese comercio.
+</p>
+{% endblock %}

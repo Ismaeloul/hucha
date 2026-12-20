@@ -1,0 +1,6 @@
+/* Entrada de Tailwind. NO se sirve tal cual: `npm run css` la compila a tailwind.css.
+   Lleva preflight (base, con los estilos
+   base del plugin de formularios), componentes y utilidades. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

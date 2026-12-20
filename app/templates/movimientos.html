@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, card, hero_figure, chip_group, chip, list, list_row, empty_state, secondary_button, icon %}
+{# No es una pestaña: se abre desde Inicio (una cuenta, o «Ver todos») y su flecha vuelve a Inicio.
+   Por eso no marca nada en la barra inferior (tab = "") y entra deslizando (depth = 1). Dentro no
+   hay selector de cuenta: para ver otra se vuelve a Inicio. Los filtros, «Ver más» y los avisos
+   conservan `cuenta`. #}
+{% set tab = "" %}
+{% set title = screen_title %}
+{% set depth = 1 %}
+{% block view %}
+<style>
+  .movimientos-search { position: relative; display: flex; align-items: center; }
+  .movimientos-search > .material-symbols-outlined { position: absolute; left: 14px; font-size: 20px; color: var(--c-outline); pointer-events: none; }
+  .movimientos-search input {
+    width: 100%; min-height: 48px; padding: 0 48px 0 44px; border-radius: 999px;
+    background: var(--c-surface-low); border: 1px solid var(--c-outline-variant); color: var(--c-on);
+    font: 400 16px/22px var(--font-text); transition: border-color 150ms ease-out;
+  }
+  .movimientos-search input::placeholder { color: var(--c-outline); }
+  .movimientos-search input:focus { outline: none; border-color: var(--c-primary); box-shadow: none; }
+  .movimientos-search input::-webkit-search-cancel-button { display: none; }
+  .movimientos-search .movimientos-clear { position: absolute; right: 2px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 999px; color: var(--c-on-variant); }
+  .movimientos-select {
+    width: 100%; min-height: 44px; padding: 0 32px 0 14px; border-radius: 999px; appearance: none; -webkit-appearance: none;
+    background-color: var(--c-surface-high); border: 1px solid var(--c-outline-variant); color: var(--c-on-variant);
+    font: 500 16px/20px var(--font-text); text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat;
+  }
+  .movimientos-select:focus { outline: none; border-color: var(--c-primary); box-shadow: none; }
+  .movimientos-select.is-active { background-color: var(--c-secondary-container); color: var(--c-primary); border-color: var(--c-primary); }
+  .movimientos-stack { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--c-surface-highest); gap: 2px; }
+  .movimientos-stack > span { display: block; height: 100%; min-width: 3px; }
+  .movimientos-dot { width: 10px; height: 10px; border-radius: 999px; flex: none; }
+  .movimientos-tone-0 { background: var(--c-primary); }
+  .movimientos-tone-1 { background: rgb(var(--rgb-primary) / 0.62); }
+  .movimientos-tone-2 { background: rgb(var(--rgb-primary) / 0.36); }
+  .movimientos-tone-3 { background: var(--c-outline); }
+  .movimientos-days { display: flex; align-items: flex-end; gap: 2px; height: 56px; }
+  .movimientos-days > span { flex: 1 1 0; min-width: 0; border-radius: 3px 3px 1px 1px; background: rgb(var(--rgb-primary) / 0.38); transform-origin: bottom; }
+  .movimientos-days > span.is-zero { background: var(--c-surface-highest); }
+  .movimientos-days > span.is-today { background: var(--c-primary); }
+  .is-entering .movimientos-days > span { animation: movimientos-grow 600ms var(--ease-out, ease-out) both; }
+  .is-entering .movimientos-stack > span { animation: bar-grow 700ms var(--ease-out, ease-out) both; transform-origin: left center; }
+  @keyframes movimientos-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  @media (prefers-reduced-motion: reduce) { .is-entering .movimientos-days > span, .is-entering .movimientos-stack > span { animation: none; } }
+  .movimientos-legend { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-radius: 12px; padding: 0 8px; margin: 0 -8px; color: var(--c-on); text-decoration: none; }
+  .movimientos-legend:active { background: var(--c-surface-high); }
+  @media (hover: hover) { .movimientos-legend:hover { background: var(--c-surface-high); } }
+</style>
+
+{{ page_header(today|mes_nombre|capitalize ~ " " ~ today.year, screen_title, back_href="/",
+               actions=[{"icon": "add", "label": "Añadir movimiento" ~ ((" en " ~ screen_title) if add_preset else ""), "href": add_href, "sheet": True}]) }}
+
+{# ───── Resumen del mes ───── #}
+{%- set s = summary %}
+{%- set mes = today|mes_nombre %}
+{%- set cat_label = cat_name.get(f.categoria) if f.categoria else None %}
+{% if f.cuenta %}
+  {% call card(tone="mint" if f.cuenta == "revolut" else "default", pad="md") %}
+    <div class="flex items-start justify-between gap-gutter-md">
+      {{ hero_figure("Tienes en " ~ account_names[f.cuenta], s.balance, size="xl" if (f.cuenta == "revolut" and s.balance|abs < 100000) else "lg",
+                     tone="error" if s.balance < 0 else ("primary" if f.cuenta == "revolut" else "default")) }}
+      <span class="w-11 h-11 rounded-full {{ 'bg-surface' if f.cuenta == 'revolut' else 'bg-surface-container-high' }} text-primary flex items-center justify-center shrink-0" aria-hidden="true">
+        {{ icon({"revolut": "credit_card", "swile": "restaurant", "boursobank": "account_balance"}.get(f.cuenta, "savings")) }}
+      </span>
+    </div>
+    <div class="grid grid-cols-2 gap-gutter-sm">
+      <div class="flex flex-col gap-gutter-xs min-w-0 rounded-lg px-gutter-md py-gutter-sm {{ 'bg-surface/60' if f.cuenta == 'revolut' else 'bg-surface-container-low' }}">
+        <span class="font-body text-label-sm text-on-surface-variant">{% if cat_label %}En {{ cat_label }}, {{ mes }}{% else %}Has gastado este mes{% endif %}</span>
+        {#- Un importe largo no cabe a 22px en media tarjeta a 375px: baja de tamaño en vez de cortarse con «…». #}
+        <span class="font-headline {{ 'text-title-md' if (s.spent|eur)|length > 9 else 'text-headline-md' }} text-on-surface tabular-nums truncate">{{ s.spent|eur }}</span>
+        {%- if s.refunds %}<span class="font-body text-label-sm text-on-surface-variant tabular-nums">Incluye −{{ s.refunds|eur }} de reembolsos</span>{% endif %}
+      </div>
+      <div class="flex flex-col gap-gutter-xs min-w-0 rounded-lg px-gutter-md py-gutter-sm {{ 'bg-surface/60' if f.cuenta == 'revolut' else 'bg-surface-container-low' }}">
+        {%- if s.is_savings %}
+        <span class="font-body text-label-sm text-on-surface-variant">Has sacado este mes</span>
+        <span class="font-headline {{ 'text-title-md' if (s.out_savings|eur)|length > 9 else 'text-headline-md' }} text-on-surface tabular-nums truncate">{{ s.out_savings|eur }}</span>
+        {%- elif s.incoming %}
+        <span class="font-body text-label-sm text-on-surface-variant">Te ha llegado este mes</span>
+        <span class="font-headline {{ 'text-title-md' if (s.incoming|eur)|length > 8 else 'text-headline-md' }} text-primary tabular-nums truncate">+{{ s.incoming|eur }}</span>
+        {%- else %}
+        <span class="font-body text-label-sm text-on-surface-variant">Esta semana</span>
+        <span class="font-headline {{ 'text-title-md' if (s.week|eur)|length > 9 else 'text-headline-md' }} text-on-surface tabular-nums truncate">{{ s.week|eur }}</span>
+        {%- endif %}
+      </div>
+    </div>
+    {%- if s.daily %}
+    <div class="flex flex-col gap-gutter-xs">
+      <div class="movimientos-days" role="img" aria-label="Gasto de cada día de {{ mes }}. El día que más: {{ s.peak|eur }}.">
+        {%- for d in s.daily %}
+        <span class="{{ 'is-today' if d.day == today else ('is-zero' if not d.cents else '') }}" style="height: {{ [((d.cents / s.peak) * 100) if s.peak else 0, 4]|max|round(1) }}%; animation-delay: {{ loop.index0 * 12 }}ms"></span>
+        {%- endfor %}
+      </div>
+      <div class="flex justify-between font-body text-label-sm text-on-surface-variant tabular-nums">
+        <span>1 {{ mes[:3] }}</span><span>{{ "Hoy" if s.daily|length > 1 else "" }}</span>
+      </div>
+    </div>
+    {%- endif %}
+  {% endcall %}
+{% else %}
+  {% call card(pad="md") %}
+    {{ hero_figure(("Gastado en " ~ cat_label ~ " en " ~ mes) if cat_label else ("Gastado en " ~ mes), s.spent,
+                   hint=("Incluye −" ~ (s.refunds|eur) ~ " de reembolsos. Los traspasos entre tus cuentas no cuentan como gasto") if s.refunds else "Los traspasos entre tus cuentas no cuentan como gasto") }}
+    {%- if s.by_account_gap %}
+    <p class="font-body text-label-sm text-on-surface-variant tabular-nums">Las cuentas de abajo suman {{ s.by_account_gap|eur }} más: son reembolsos que llegaron a una cuenta distinta de la del gasto. Restan del total, no de cada cuenta.</p>
+    {%- endif %}
+    {%- if s.by_account_total > 0 %}
+    <div class="movimientos-stack" aria-hidden="true">
+      {%- for a in s.by_account if a.cents > 0 %}
+      <span class="movimientos-tone-{{ loop.index0 if loop.index0 < 4 else 3 }}" style="width: {{ (100 * a.cents / s.by_account_total)|round(1) }}%"></span>
+      {%- endfor %}
+    </div>
+    {%- endif %}
+    <ul class="flex flex-col" aria-label="Gasto del mes por cuenta">
+      {%- set ns = namespace(i=0) %}
+      {%- for a in s.by_account %}
+      <li>
+        <a href="{{ link(cuenta=a.key) }}" data-nav="replace" class="movimientos-legend" data-press>
+          <span class="flex items-center gap-gutter-sm min-w-0">
+            {%- if a.cents > 0 %}<span class="movimientos-dot movimientos-tone-{{ ns.i if ns.i < 4 else 3 }}" aria-hidden="true"></span>{% set ns.i = ns.i + 1 %}
+            {%- else %}<span class="movimientos-dot bg-surface-container-highest" aria-hidden="true"></span>{% endif %}
+            <span class="font-body text-body-md text-on-surface truncate">{{ account_names[a.key] }}</span>
+          </span>
+          <span class="flex items-center gap-gutter-xs shrink-0">
+            <span class="font-body text-label-lg tabular-nums {{ 'text-on-surface' if a.cents else 'text-outline' }}">{{ a.cents|eur }}</span>
+            <span class="material-symbols-outlined text-[18px] text-outline" aria-hidden="true">chevron_right</span>
+          </span>
+        </a>
+      </li>
+      {%- endfor %}
+    </ul>
+  {% endcall %}
+{% endif %}
+
+{# ───── Gastos sin categoría ───── #}
+{# Debajo de la fila, lo que pasó la última vez que se pulsó el botón (categorizer.card_state):
+   mientras se buscan comercios en internet, el avance; después, el resultado con sus cifras. #}
+{# En la vista de una cuenta la cifra es la de esa cuenta y el enlace filtra dentro de ella. Si
+   ahí no queda ninguno pero sí en otras cuentas, se dice y el enlace va a la lista de todas (el
+   botón categoriza siempre todo). #}
+{%- set buscando = categorizar and categorizar.running %}
+{%- set fuera = uncategorised_total - uncategorised %}
+{%- set solo_fuera = f.cuenta and not uncategorised and fuera > 0 %}
+{%- set sin_href = "/movimientos?categoria=sin_categoria&tipo=gasto" if solo_fuera else link(categoria='sin_categoria', tipo='gasto', q='') %}
+{%- if uncategorised_total or buscando %}
+<div class="flex flex-col gap-gutter-sm rounded-lg bg-surface-container-low border border-outline-variant px-gutter-md py-gutter-sm">
+  <div class="flex items-center justify-between gap-gutter-md">
+    <a href="{{ sin_href }}" data-nav="replace" class="flex items-center gap-gutter-sm min-w-0 text-on-surface">
+      {{ icon("label_off", class="text-on-surface-variant shrink-0") }}
+      <span class="font-body text-body-md tabular-nums">
+        {%- if solo_fuera -%}
+        {{ fuera }} gasto{{ "" if fuera == 1 else "s" }} sin categoría en otras cuentas
+        {%- else -%}
+        {{ uncategorised }} gasto{{ "" if uncategorised == 1 else "s" }} sin categoría{% if f.cuenta %} en {{ screen_title }}{% endif %}
+        {%- endif -%}
+      </span>
+    </a>
+    {%- if buscando %}
+    <span class="flex items-center gap-gutter-xs shrink-0 font-body text-label-lg text-on-surface-variant" role="status">{{ icon("travel_explore") }}<span>Buscando…</span></span>
+    {%- else %}
+    <form method="post" action="/movimientos/categorizar" class="shrink-0">
+      <button type="submit" class="btn btn--secondary btn--small" data-press>{{ icon("auto_fix_high") }}<span>Categorizar</span></button>
+    </form>
+    {%- endif %}
+  </div>
+  {%- if f.cuenta and uncategorised and fuera > 0 %}
+  <p class="font-body text-label-sm text-on-surface-variant tabular-nums">Y {{ fuera }} más en otras cuentas: «Categorizar» los intenta todos.</p>
+  {%- endif %}
+  {%- if categorizar %}
+  <div class="flex flex-col gap-gutter-xs border-t border-outline-variant pt-gutter-sm" data-categorizar="{{ 'buscando' if buscando else 'hecho' }}">
+    {%- if categorizar.when %}<p class="font-body text-label-sm text-on-surface-variant tabular-nums">Última vez: {{ categorizar.when }}{% if f.cuenta %} · cifras de todas tus cuentas{% endif %}</p>{% endif %}
+    {%- for line in categorizar.lines %}
+    <p class="font-body text-label-lg text-on-surface-variant tabular-nums">{{ line }}</p>
+    {%- endfor %}
+    {%- if not buscando and uncategorised_total %}
+    <div class="flex flex-wrap items-center gap-x-gutter-lg gap-y-gutter-xs">
+      <a href="{{ sin_href }}" data-nav="replace" class="text-link font-body text-label-lg text-primary">Ver los que quedan</a>
+      {%- if categorizar.settings_link %}
+      <a href="/ajustes" class="text-link font-body text-label-lg text-primary">Ir a Ajustes</a>
+      {%- endif %}
+      {%- if categorizar.retry %}
+      <form method="post" action="/movimientos/categorizar">
+        <input type="hidden" name="reintentar" value="1">
+        <button type="submit" class="text-link font-body text-label-lg text-primary">Volver a intentar</button>
+      </form>
+      {%- endif %}
+    </div>
+    {%- endif %}
+  </div>
+  {%- endif %}
+</div>
+{%- endif %}
+
+{# ───── Buscar y filtrar (en el servidor) ───── #}
+<form method="get" action="/movimientos" role="search" class="flex flex-col gap-gutter-sm">
+  {%- if f.cuenta %}<input type="hidden" name="cuenta" value="{{ f.cuenta }}">{% endif %}
+  <div class="movimientos-search">
+    {{ icon("search") }}
+    <input type="search" name="q" value="{{ f.q }}" placeholder="Buscar comercio, nota o categoría"
+           enterkeyhint="search" autocomplete="off" maxlength="80" aria-label="Buscar movimientos">
+    {%- if f.q %}
+    <a href="{{ link(q='') }}" data-nav="replace" class="movimientos-clear" data-press aria-label="Borrar búsqueda">{{ icon("close") }}</a>
+    {%- endif %}
+  </div>
+  <div class="grid grid-cols-2 gap-gutter-sm">
+    <label class="min-w-0">
+      <span class="visually-hidden">Categoría</span>
+      <select name="categoria" class="movimientos-select{{ ' is-active' if f.categoria }}" data-autosubmit>
+        <option value="">Todas las categorías</option>
+        {%- for c in cats %}
+        <option value="{{ c.key }}"{% if f.categoria == c.key %} selected{% endif %}>{{ c.name }}</option>
+        {%- endfor %}
+        <option value="sin_categoria"{% if f.categoria == "sin_categoria" %} selected{% endif %}>Sin categoría</option>
+      </select>
+    </label>
+    <label class="min-w-0">
+      <span class="visually-hidden">Tipo</span>
+      <select name="tipo" class="movimientos-select{{ ' is-active' if f.tipo }}" data-autosubmit>
+        {%- for v, l in tipos %}
+        <option value="{{ v }}"{% if f.tipo == v %} selected{% endif %}>{{ l }}</option>
+        {%- endfor %}
+      </select>
+    </label>
+  </div>
+  <noscript><button type="submit" class="btn btn--secondary btn--small">Aplicar filtros</button></noscript>
+</form>
+
+{%- if f.categoria or f.tipo or f.q %}
+<div class="flex items-center justify-between gap-gutter-md min-h-[44px]">
+  <span class="font-body text-label-lg text-on-surface-variant tabular-nums" role="status">{{ count }} movimiento{{ "" if count == 1 else "s" }}</span>
+  <a href="{{ link(categoria='', tipo='', q='') }}" data-nav="replace" class="text-link font-body text-label-lg text-primary min-h-[44px] flex items-center">Quitar filtros</a>
+</div>
+{%- endif %}
+
+{# ───── Lista por días ───── #}
+{% if nothing_at_all %}
+  {{ empty_state("receipt_long", "Aún no hay movimientos",
+                 "Apunta tu primer gasto y aparecerá aquí.",
+                 action_label="Añadir gasto", action_sheet=add_href) }}
+{% elif not groups %}
+  {% if f.cuenta and not (f.categoria or f.tipo or f.q) %}
+  {{ empty_state("inbox", "Nada en " ~ account_names[f.cuenta] ~ " todavía",
+                 "Cuando apuntes un movimiento en esta cuenta aparecerá aquí.",
+                 action_label="Añadir movimiento", action_sheet=add_href) }}
+  {% else %}
+  {% call empty_state("search_off", "Nada con estos filtros",
+                      ("No hay nada que coincida con «" ~ f.q ~ "».") if f.q else "Prueba con otra categoría u otro tipo.") %}
+  <a href="{{ link(categoria='', tipo='', q='') }}" data-nav="replace" class="btn btn--secondary" data-press><span>{{ ("Ver todo lo de " ~ screen_title) if f.cuenta else "Ver todos los movimientos" }}</span></a>
+  {% endcall %}
+  {% endif %}
+{% else %}
+  {%- for g in groups %}
+  {%- set label = g.day|dia_relativo %}
+  {%- if g.new_month %}
+  <h2 class="font-headline text-title-md text-on-surface pt-gutter-sm">{{ g.day|mes_nombre|capitalize }}{% if g.day.year != today.year %} {{ g.day.year }}{% endif %}</h2>
+  {%- endif %}
+  <section class="flex flex-col gap-gutter-sm" aria-label="{{ label }}">
+    <div class="flex items-baseline justify-between gap-gutter-md px-gutter-xs">
+      <h3 class="font-body text-label-lg text-on-surface-variant truncate">
+        {{- label }}{% if label in ("Hoy", "Ayer", "Mañana") %}<span class="text-outline"> · {{ g.day|fecha_corta }}</span>{% endif -%}
+      </h3>
+      {%- if g.spent %}<span class="font-body text-label-sm text-on-surface-variant tabular-nums shrink-0">-{{ g.spent|eur }}</span>{% endif %}
+    </div>
+    {% call list(stagger=loop.index0 < 2) %}
+      {%- for t in g.rows %}
+      {{ list_row(t.title, t.subtitle, icon=t.icon, amount_cents=t.amount_cents if not t.is_transfer else None,
+                  amount=t.amount_text, muted=t.is_transfer, badge=t.badge or ("Nómina" if t.salary_phrase else None), amount_tone="muted" if t.pending else None,
+                  icon_color=(t.category_key|cat_color if (t.category_key and not t.is_transfer) else ("var(--c-primary)" if t.kind in ("ingreso", "reembolso") else None)),
+                  sheet="/movimientos/" ~ t.id ~ volver_q) }}
+      {%- endfor %}
+    {% endcall %}
+  </section>
+  {%- endfor %}
+
+  {%- if has_more %}
+  {{ secondary_button("Ver más movimientos", icon="expand_more", href=more_href, attrs='data-nav="replace"') }}
+  {%- elif count > 8 %}
+  <p class="font-body text-label-sm text-outline text-center py-gutter-sm">No hay más movimientos{{ " con estos filtros" if filtered }}</p>
+  {%- endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{%- if categorizar and categorizar.running %}
+{# Mientras se buscan comercios en internet, la pantalla se vuelve a pedir sola cada pocos
+   segundos (sin moverse de sitio) para enseñar el avance y, al acabar, el resultado. #}
+<script>(function () {
+  const root = Hucha.root();
+  if (!root.querySelector('[data-categorizar="buscando"]')) return;
+  // No se repinta mientras el dueño escribe en el buscador o tiene abierto un filtro: se
+  // perdería lo que está tecleando. Se vuelve a mirar en el siguiente turno.
+  const timer = setInterval(function () {
+    const el = document.activeElement;
+    if (el && root.contains(el) && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return;
+    Hucha.refresh();
+  }, 6000);
+  Hucha.onLeave(function () { clearInterval(timer); });
+})();</script>
+{%- endif %}
+{% endblock %}

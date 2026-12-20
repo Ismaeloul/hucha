@@ -1,0 +1,96 @@
+{#
+  Estilos, fuentes y tema. Todo es local: /static/theme.css (los colores, una paleta por
+  tema), /static/app.css, /static/tailwind.css (compilado con `npm run css`) y
+  /static/fonts/. Ninguna página pide nada a otro servidor (tests/test_local.py).
+
+  Tema (docs/GUIA_HUCHA.md §12): el servidor pone <html data-tema="claro|oscuro"
+  data-tema-pref="claro|oscuro|auto">. Con «auto», el script de abajo mira el dispositivo
+  y corrige data-tema ANTES del primer pintado (va en el <head>, antes de los estilos).
+#}
+{%- set _t = _tema if _tema is defined else hucha_theme() %}
+  <meta name="theme-color" content="{{ _t.color_oscuro if _t.tema == 'oscuro' else _t.color_claro }}" data-claro="{{ _t.color_claro }}" data-oscuro="{{ _t.color_oscuro }}">
+  <meta name="color-scheme" content="{{ 'dark' if _t.tema == 'oscuro' else 'light' }}">
+{% raw %}
+  <script>
+  /* Tema. Hucha.theme('claro'|'oscuro'|'auto') lo aplica al momento: app.js lo llama
+     cuando el ajuste cambia o cuando el dispositivo pasa de claro a oscuro. */
+  (function () {
+    var H = window.Hucha = window.Hucha || {};
+    var root = document.documentElement;
+    var dark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    H.theme = function (pref) {
+      if (pref !== 'claro' && pref !== 'oscuro' && pref !== 'auto') pref = root.getAttribute('data-tema-pref') || 'claro';
+      var tema = pref === 'auto' ? (dark && dark.matches ? 'oscuro' : 'claro') : pref;
+      if (root.getAttribute('data-tema-pref') !== pref) root.setAttribute('data-tema-pref', pref);
+      if (root.getAttribute('data-tema') !== tema) root.setAttribute('data-tema', tema);
+      var color = document.querySelector('meta[name="theme-color"]');
+      if (color) color.setAttribute('content', color.getAttribute(tema === 'oscuro' ? 'data-oscuro' : 'data-claro'));
+      var scheme = document.querySelector('meta[name="color-scheme"]');
+      if (scheme) scheme.setAttribute('content', tema === 'oscuro' ? 'dark' : 'light');
+      return tema;
+    };
+    H.theme();
+    if (dark) {
+      var follow = function () { if (root.getAttribute('data-tema-pref') === 'auto') H.theme('auto'); };
+      if (dark.addEventListener) dark.addEventListener('change', follow); else if (dark.addListener) dark.addListener(follow);
+    }
+  })();
+  </script>
+{% endraw %}
+  <link rel="stylesheet" href="/static/fonts/fonts.css?v={{ static_v() }}">
+{% raw %}
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+  <script>
+  /* Hucha · arranque mínimo. Existe antes de que cargue app.js (defer) para que
+     los <script> en línea de las plantillas puedan usar Hucha.* desde la primera
+     carga. app.js sustituye las funciones en cola y las vuelve a ejecutar. */
+  (function () {
+    var H = window.Hucha = window.Hucha || {};
+    H._q = [];
+    H.root = function (el) {
+      el = el || document.currentScript;
+      return (el && el.closest && el.closest('[data-view-root]')) || document.getElementById('view');
+    };
+    ['toast', 'navigate', 'refresh', 'openSheet', 'closeSheet', 'confirm'].forEach(function (name) {
+      H[name] = function () { var a = arguments; return new Promise(function (ok) { H._q.push([name, a, ok]); }); };
+    });
+    H.onView = function (fn, key) { H._q.push(['onView', [fn, key]]); };
+    H.onLeave = function (fn, root) { H._q.push(['onLeave', [fn, root || H.root()]]); };
+    /* Importes al estilo español. */
+    H.fmt = function (n, decimals) {
+      decimals = decimals == null ? 2 : decimals;
+      var neg = n < 0, parts = Math.abs(n).toFixed(decimals).split('.');
+      parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+      return (neg ? '-' : '') + parts.join(',');
+    };
+    H.eur = function (n) { return H.fmt(n, 2) + ' €'; };
+    H.parseAmount = function (text) {
+      var t = String(text == null ? '' : text).replace(/[^\d.,-]/g, '');
+      if (!t) return null;
+      if (t.indexOf(',') !== -1) t = t.replace(/\./g, '').replace(',', '.');
+      else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+      var n = parseFloat(t);
+      return isNaN(n) ? null : n;
+    };
+  })();
+  </script>
+{% endraw %}
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="{{ 'black-translucent' if _t.tema == 'oscuro' else 'default' }}">
+  <meta name="apple-mobile-web-app-title" content="Hucha">
+  <meta name="application-name" content="Hucha">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/theme.css?v={{ static_v() }}">
+  <link rel="stylesheet" href="/static/app.css?v={{ static_v() }}">
+{#- Tailwind va DESPUÉS de app.css (su «preflight» cuenta con ese orden; ver app.css) #}
+  <link rel="stylesheet" href="/static/tailwind.css?v={{ static_v() }}">
+  <script defer src="/static/app.js?v={{ static_v() }}"></script>
+

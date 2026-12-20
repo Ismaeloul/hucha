@@ -1,0 +1,164 @@
+{#- Campos del formulario de un movimiento (alta y edición). Lo incluyen movimiento_form.html y
+    movimiento_detalle.html dentro de su <form>. Contexto: form, cats, cuentas, tipo_opciones,
+    locked (opcional: {"tipo": ..., "account": ..., "destino": ...} en movimientos de una retirada del ahorro). -#}
+{% from "_ui.html" import amount_input, field, chip_group, chip, icon %}
+{%- set locked = locked or {} %}
+{%- set cuenta_nombre = dict(cuentas) %}
+<div class="movimiento-campos flex flex-col gap-gutter-lg" data-mov-campos>
+  {%- if locked.tipo %}
+  <input type="hidden" name="tipo" value="{{ form.tipo }}">
+  {%- else %}
+  <fieldset class="flex flex-col min-w-0">
+    <legend class="visually-hidden">Tipo de movimiento</legend>
+    <div class="movimiento-tipos">
+      {%- for v, l, ic in tipo_opciones %}
+      <label class="movimiento-tipo">
+        <input type="radio" name="tipo" value="{{ v }}" class="visually-hidden"{% if form.tipo == v %} checked{% endif %}>
+        {{ icon(ic) }}<span>{{ l }}</span>
+      </label>
+      {%- endfor %}
+    </div>
+  </fieldset>
+  {%- endif %}
+
+  {{ amount_input("amount", form.amount, label="Importe", autofocus=not tx, attrs='data-mov-amount maxlength="16"') }}
+
+  <section class="bg-surface-container rounded-xl p-gutter-lg border border-outline-variant flex flex-col gap-gutter-lg min-w-0">
+    {{ field("Descripción", "description", form.description, placeholder="Ej. Mercadona, cena con amigos",
+             attrs='autocomplete="off" maxlength="120" data-mov-desc') }}
+
+    <fieldset class="flex flex-col gap-gutter-sm min-w-0">
+      <legend class="font-body text-label-lg text-on-surface pb-gutter-xs" data-mov-account-label>Cuenta</legend>
+      {%- if locked.account %}
+      <input type="hidden" name="account" value="{{ form.account }}">
+      <p class="font-body text-body-md text-on-surface-variant flex items-center gap-gutter-sm">{{ icon("lock", class="text-[18px]") }}{{ cuenta_nombre.get(form.account, form.account) }}</p>
+      {%- else %}
+      {% call chip_group(wrap=True) %}
+        {%- for key, name in cuentas %}
+        {{ chip(name, name="account", value=key, active=form.account == key) }}
+        {%- endfor %}
+      {% endcall %}
+      {%- endif %}
+    </fieldset>
+
+    <fieldset class="flex flex-col gap-gutter-sm min-w-0" data-show="traspaso"{% if form.tipo != "traspaso" %} hidden{% endif %}>
+      <legend class="font-body text-label-lg text-on-surface pb-gutter-xs">{{ "La otra cuenta" if locked.destino == "fuera" else "A qué cuenta va" }}</legend>
+      {%- if locked.destino %}
+      <input type="hidden" name="destino" value="{{ form.destino }}">
+      <p class="font-body text-body-md text-on-surface-variant flex items-center gap-gutter-sm">{{ icon("lock", class="text-[18px]") }}{{ "Otra cuenta o bolsillo tuyo que Hucha no lleva" if locked.destino == "fuera" else cuenta_nombre.get(form.destino, form.destino) }}</p>
+      {%- else %}
+      {% call chip_group(wrap=True) %}
+        {%- for key, name in cuentas %}
+        {{ chip(name, name="destino", value=key, active=form.destino == key, attrs="data-mov-destino") }}
+        {%- endfor %}
+      {% endcall %}
+      {%- endif %}
+      <p class="font-body text-label-sm text-on-surface-variant">Mover dinero entre tus cuentas no cuenta como gasto.</p>
+    </fieldset>
+
+    <fieldset class="flex flex-col gap-gutter-sm min-w-0" data-show="gasto reembolso"{% if form.tipo not in ("gasto", "reembolso") %} hidden{% endif %}>
+      <legend class="font-body text-label-lg text-on-surface pb-gutter-xs">Categoría</legend>
+      {% call chip_group(wrap=True) %}
+        {%- for c in cats %}
+        {{ chip(c.name, name="category", value=c.key, active=form.category == c.key, icon=c.icon) }}
+        {%- endfor %}
+        {{ chip("Sin categoría", name="category", value="", active=not form.category, icon="help_outline") }}
+      {% endcall %}
+    </fieldset>
+
+    <div class="flex flex-col gap-gutter-sm min-w-0">
+      {{ field("Fecha", "date", form.date, type="date", attrs='data-mov-fecha min="2000-01-01" max="2100-12-31"') }}
+      <div class="flex gap-gutter-sm">
+        <button type="button" class="chip" data-mov-dia="0" data-press>Hoy</button>
+        <button type="button" class="chip" data-mov-dia="1" data-press>Ayer</button>
+        <button type="button" class="chip" data-mov-dia="2" data-press>Anteayer</button>
+      </div>
+    </div>
+
+    {{ field("Nota", "note", form.note, placeholder="Opcional", attrs='autocomplete="off" maxlength="500"') }}
+  </section>
+</div>
+
+<style>
+  .movimiento-tipos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 20px; background: var(--c-surface-low); border: 1px solid var(--c-outline-variant); }
+  .movimiento-tipo {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-height: 56px; padding: 6px 2px; border-radius: 16px; cursor: pointer; min-width: 0;
+    color: var(--c-on-variant); font: 600 12px/16px var(--font-text); text-align: center;
+    -webkit-user-select: none; user-select: none;
+    transition: background-color 180ms ease-out, color 180ms ease-out, transform 120ms ease-out;
+  }
+  .movimiento-tipo span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .movimiento-tipo .material-symbols-outlined { font-size: 20px; }
+  .movimiento-tipo:active { transform: scale(0.96); }
+  .movimiento-tipo:has(input:checked) { background: var(--c-secondary-container); color: var(--c-primary); }
+  .movimiento-tipo:has(input:focus-visible) { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+  .movimiento-campos .chip:has(input:disabled) { opacity: 0.35; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .movimiento-tipo:active { transform: none; } }
+</style>
+
+<script>
+(function () {
+  /* Se ejecuta cada vez que el formulario se monta (página suelta, hoja o repintado tras un 422). */
+  const root = Hucha.root();
+  root.querySelectorAll('[data-mov-campos]').forEach(function (box) {
+    const form = box.closest('form');
+    if (!form) return;
+    const TEXTOS = {
+      gasto:     { importe: 'Cuánto has gastado', cuenta: 'Con qué cuenta has pagado', desc: 'Ej. Mercadona, cena con amigos', boton: 'Guardar gasto' },
+      ingreso:   { importe: 'Cuánto ha entrado', cuenta: 'En qué cuenta ha entrado', desc: 'Ej. Nómina, Bizum de Ana', boton: 'Guardar ingreso' },
+      traspaso:  { importe: 'Cuánto mueves', cuenta: 'De qué cuenta sale', desc: 'Ej. Paga semanal de Revolut', boton: 'Guardar traspaso' },
+      reembolso: { importe: 'Cuánto te han devuelto', cuenta: 'En qué cuenta ha entrado', desc: 'Ej. Devolución de Zara, Spliiit', boton: 'Guardar reembolso' }
+    };
+    const amount = box.querySelector('[data-mov-amount]');
+    const amountLabel = amount && amount.id ? root.querySelector('label[for="' + amount.id + '"]') : null;
+    const accountLabel = box.querySelector('[data-mov-account-label]');
+    const desc = box.querySelector('[data-mov-desc]');
+    const submit = form.querySelector('[data-mov-submit] span:last-child');
+    const fecha = box.querySelector('[data-mov-fecha]');
+
+    function checked(name) {
+      const el = form.querySelector('input[name="' + name + '"]:checked') || form.querySelector('input[type="hidden"][name="' + name + '"]');
+      return el ? el.value : '';
+    }
+    function sync() {
+      const tipo = checked('tipo') || 'gasto';
+      const t = TEXTOS[tipo] || TEXTOS.gasto;
+      box.querySelectorAll('[data-show]').forEach(function (el) {
+        el.hidden = el.getAttribute('data-show').split(' ').indexOf(tipo) === -1;
+      });
+      if (amountLabel) amountLabel.textContent = t.importe;
+      if (accountLabel) accountLabel.textContent = t.cuenta;
+      if (desc) desc.placeholder = t.desc;
+      if (submit && submit.closest('[data-mov-submit]').hasAttribute('data-mov-submit-tipo')) submit.textContent = t.boton;
+      /* El destino de un traspaso no puede ser la cuenta de origen */
+      const origen = checked('account');
+      const destinos = Array.prototype.slice.call(box.querySelectorAll('input[data-mov-destino]'));
+      destinos.forEach(function (r) { r.disabled = r.value === origen; });
+      const marcado = destinos.filter(function (r) { return r.checked && !r.disabled; })[0];
+      if (!marcado) {
+        const otro = destinos.filter(function (r) { return !r.disabled; })[0];
+        if (otro) otro.checked = true;
+      }
+    }
+    form.addEventListener('change', function (ev) {
+      const el = ev.target;
+      /* Swile solo sirve para comida: si eliges Swile en un gasto sin categoría, se marca Comida */
+      if (el.name === 'account' && el.value === 'swile' && checked('tipo') === 'gasto' && checked('category') === '') {
+        const comida = form.querySelector('input[name="category"][value="comida"]');
+        if (comida) comida.checked = true;
+      }
+      sync();
+    });
+    box.querySelectorAll('[data-mov-dia]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const d = new Date();
+        d.setDate(d.getDate() - parseInt(b.getAttribute('data-mov-dia'), 10));
+        const pad = function (n) { return (n < 10 ? '0' : '') + n; };
+        if (fecha) fecha.value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+      });
+    });
+    sync();
+  });
+})();
+</script>

@@ -1,0 +1,14 @@
+# Lo que Hucha necesita para funcionar, con la versión exacta con la que se ha probado.
+# Las herramientas de pruebas van aparte: requirements-dev.txt.
+# Para la imagen pública conviene además un fichero con hashes generado en Linux
+# (pip-compile --generate-hashes) e instalar con `pip install --require-hashes`:
+# ver docs/GUIA_HUCHA.md, «Seguridad y despliegue».
+fastapi==0.168.3
+starlette==1.11.2
+uvicorn[standard]==0.58.0
+jinja2==3.1.6
+python-multipart==0.0.37
+httpx==0.29.0
+anthropic==2.23.0
+pyjwt[crypto]==2.15.1
+cryptography==51.0.1

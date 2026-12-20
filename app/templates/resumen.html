@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, card, hero_figure, icon, section_title, badge, alert, list, list_row %}
+{% set tab = "resumen" %}
+{% set title = "Resumen" %}
+{% set depth = 0 %}
+{% block view %}
+{{ page_header("Tu semana", "Resumen") }}
+
+<nav class="flex items-center justify-between gap-gutter-md" aria-label="Semana">
+  {%- if prev_q %}<a href="?semana={{ prev_q }}" data-nav="replace" class="icon-btn" data-press aria-label="Semana anterior">{{ icon("chevron_left") }}</a>{% else %}<span class="icon-btn opacity-30" aria-hidden="true">{{ icon("chevron_left") }}</span>{% endif %}
+  <div class="flex flex-col items-center min-w-0">
+    <span class="font-body text-title-md text-on-surface tabular-nums truncate">{{ rango }}</span>
+    <span class="font-body text-label-sm text-on-surface-variant">{{ "Esta semana" if es_actual else "Semana " ~ week_no }}</span>
+  </div>
+  {%- if next_q %}<a href="?semana={{ next_q }}" data-nav="replace" class="icon-btn" data-press aria-label="Semana siguiente">{{ icon("chevron_right") }}</a>{% else %}<span class="icon-btn opacity-30" aria-hidden="true">{{ icon("chevron_right") }}</span>{% endif %}
+</nav>
+
+{% call card() %}
+  {% call hero_figure("Gastado" ~ (" hasta hoy" if es_actual else ""), total, size="lg") %}
+    {%- if tiene_prev and total != prev_total %}
+    <span class="font-body text-label-sm tabular-nums {{ 'text-warning' if diff > 0 else 'text-primary' }}">
+      {{ "+" if diff > 0 else "−" }}{{ (diff|abs)|eur }} frente a {{ "los mismos días de la semana anterior" if es_actual else "la semana anterior" }}
+    </span>
+    {%- endif %}
+    {%- if refunds %}
+    <span class="font-body text-label-sm text-on-surface-variant tabular-nums">Incluye −{{ refunds|eur }} de reembolsos</span>
+    {%- endif %}
+    {%- if bars_gap %}
+    <span class="font-body text-label-sm text-on-surface-variant">Las barras son lo gastado cada día. Los reembolsos restan del total de la semana, también cuando llegan otro día.</span>
+    {%- endif %}
+  {% endcall %}
+
+  {# Cada día es un enlace de verdad (teclado, lector de pantalla, sin JavaScript): la dirección
+     lleva semana y día, así que recargar o volver deja la pantalla como estaba. #}
+  <nav class="resumen-barras" aria-label="Gasto de cada día: elige uno para ver su detalle">
+    {%- for b in bars %}
+    <a href="{{ b.href }}" id="res-d-{{ b.day.isoformat() }}" data-nav="replace" data-press
+       class="resumen-col{% if b.today %} is-today{% endif %}{% if b.future %} is-future{% endif %}{% if b.selected %} is-selected{% endif %}"
+       {%- if b.selected %} aria-current="true"{% endif %}>
+      <span class="visually-hidden">{{ b.name }} {{ b.day|fecha_corta }}{{ ", hoy" if b.today }}: {{ b.cents|eur }}</span>
+      <span class="resumen-val tabular-nums" aria-hidden="true">{% if b.cents %}{{ (b.cents / 100)|round|int }}{% else %}&nbsp;{% endif %}</span>
+      <span class="resumen-track" aria-hidden="true"><span class="resumen-bar" style="height: {{ b.pct }}%"></span></span>
+      <span class="resumen-dia" aria-hidden="true">{{ b.label }}</span>
+    </a>
+    {%- endfor %}
+  </nav>
+  {%- if not dia %}
+  <p class="font-body text-label-sm text-on-surface-variant text-center">Toca un día para ver en qué gastaste.</p>
+  {%- endif %}
+{% endcall %}
+
+{%- if dia %}
+<section class="flex flex-col gap-gutter-sm" aria-labelledby="res-dia">
+  <div class="flex items-baseline justify-between gap-gutter-md px-gutter-xs">
+    <h2 id="res-dia" class="font-headline text-title-md text-on-surface min-w-0">{{ ("Hoy, " ~ dia.day|fecha_corta) if dia.today else dia.day|fecha_larga|capitalize }}</h2>
+    <span class="font-headline text-title-md text-on-surface tabular-nums shrink-0"><span class="visually-hidden">Gastado ese día: </span>{{ dia.spent|eur }}</span>
+  </div>
+  {%- if dia.rows %}
+  {%- if dia.sobra %}
+  <p class="font-body text-label-sm text-on-surface-variant px-gutter-xs tabular-nums">
+    {%- if not dia.gross %}{{ "Hoy" if dia.today else "Ese día" }} no hay gastos, solo {{ dia.refunds|eur }} de reembolsos de compras de otros días: restan del total de la semana.
+    {%- else %}{{ "Hoy" if dia.today else "Ese día" }} hay {{ dia.gross|eur }} de gastos y {{ dia.refunds|eur }} de reembolsos. Un día no baja de 0 €: los {{ dia.sobra|eur }} que sobran restan del total de la semana.{% endif -%}
+  </p>
+  {%- elif dia.refunds %}
+  <p class="font-body text-label-sm text-on-surface-variant px-gutter-xs tabular-nums">Incluye −{{ dia.refunds|eur }} de reembolsos</p>
+  {%- endif %}
+  {%- if dia.cats %}
+  <ul class="flex flex-wrap gap-gutter-sm" aria-label="Por categoría">
+    {%- for c in dia.cats %}
+    <li class="flex items-center gap-gutter-xs min-w-0 max-w-full rounded-full bg-surface-container border border-outline-variant pl-gutter-sm pr-gutter-md py-gutter-xs">
+      <span class="material-symbols-outlined shrink-0 resumen-cat-ico" style="color: {{ c.key|cat_color }}" aria-hidden="true">{{ c.icon }}</span>
+      <span class="font-body text-label-lg text-on-surface truncate">{{ c.name }}</span>
+      <span class="font-body text-label-lg text-on-surface-variant tabular-nums shrink-0">{{ c.spent_cents|eur }}</span>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- if dia.cats_gap %}
+  <p class="font-body text-label-sm text-on-surface-variant px-gutter-xs">Las categorías suman más que el total: un reembolso de ese día es de otra categoría o no tiene ninguna.</p>
+  {%- endif %}
+  {%- endif %}
+  {% call list(label="Gastos del día") %}
+    {%- for t in dia.rows %}
+    {{ list_row(t.title, t.subtitle, icon=t.icon, amount_cents=t.amount_cents, badge=t.badge, amount_tone="muted" if t.pending else None,
+                icon_color=(t.category_key|cat_color if t.category_key else ("var(--c-primary)" if t.kind == "reembolso" else None)),
+                sheet="/movimientos/" ~ t.id) }}
+    {%- endfor %}
+  {% endcall %}
+  {%- if dia.pendientes %}
+  <p class="font-body text-label-sm text-on-surface-variant px-gutter-xs">{{ "El movimiento pendiente no cuenta" if dia.pendientes == 1 else "Los " ~ dia.pendientes ~ " movimientos pendientes no cuentan" }} en el total hasta que el banco lo{{ "" if dia.pendientes == 1 else "s" }} dé por hecho{{ "" if dia.pendientes == 1 else "s" }}.</p>
+  {%- endif %}
+  {%- else %}
+  <p class="font-body text-body-md text-on-surface-variant px-gutter-xs">
+    {%- if dia.future %}Ese día todavía no ha llegado.
+    {%- elif dia.today %}Hoy no has gastado nada por ahora.
+    {%- else %}No gastaste nada ese día.{% endif -%}
+  </p>
+  {%- endif %}
+  {%- if dia.otros %}
+  <p class="font-body text-label-sm text-outline px-gutter-xs">Ese día hubo además {{ "otro movimiento que no es gasto (un ingreso o un traspaso)" if dia.otros == 1 else dia.otros ~ " movimientos que no son gasto (ingresos o traspasos)" }}.</p>
+  {%- endif %}
+</section>
+{%- endif %}
+
+{%- if claude_error %}{{ alert(claude_error) }}{% endif %}
+{% call card(tone="low") %}
+  {%- if claude %}
+  <div class="flex items-center justify-between gap-gutter-sm">
+    {{ badge("Escrito por Claude", "mint") }}
+    {%- if claude_available %}
+    <form method="post" action="/resumen/claude" class="shrink-0">
+      <input type="hidden" name="semana" value="{{ start.isoformat() }}"><input type="hidden" name="dia" value="{{ dia_q }}">
+      <button type="submit" class="text-link font-body text-label-lg text-on-surface-variant min-h-[44px] px-gutter-xs" data-press>Volver a escribir</button>
+    </form>
+    {%- endif %}
+  </div>
+  <p class="font-body text-body-md text-on-surface">{{ claude.text }}</p>
+  {%- if claude_changed %}
+  <p class="font-body text-label-sm text-on-surface-variant">Tus cifras de esta semana han cambiado desde que se escribió.{% if claude_available %} Puedes volver a escribirlo.{% endif %}</p>
+  {%- endif %}
+  {%- else %}
+  <div class="flex flex-col gap-gutter-sm">
+    {%- for s in sentences %}<p class="font-body text-body-md text-on-surface">{{ s }}</p>{% endfor %}
+  </div>
+  {%- if claude_available and total > 0 %}
+  <form method="post" action="/resumen/claude">
+    <input type="hidden" name="semana" value="{{ start.isoformat() }}"><input type="hidden" name="dia" value="{{ dia_q }}">
+    <button type="submit" class="btn btn--secondary btn--small" data-press>{{ icon("auto_awesome") }}<span>Escribir con Claude</span></button>
+  </form>
+  {%- endif %}
+  {%- endif %}
+{% endcall %}
+
+{%- if tips %}
+<section class="flex flex-col gap-gutter-sm" aria-labelledby="res-tips">
+  {{ section_title("A tener en cuenta", id="res-tips") }}
+  <ul class="list bg-surface-container rounded-lg divide-y divide-outline-variant border border-outline-variant overflow-hidden">
+    {%- for t in tips %}
+    <li class="px-gutter-lg py-gutter-md min-h-[56px] flex items-start gap-gutter-md">
+      <span class="material-symbols-outlined shrink-0 {{ 'text-warning' if t.tone == 'warning' else 'text-on-surface-variant' }}" aria-hidden="true">{{ t.icon }}</span>
+      <p class="font-body text-body-md text-on-surface min-w-0">{{ t.text }}</p>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+
+<p class="font-body text-label-sm text-outline text-center px-gutter-md">
+  {%- if claude %}El resumen lo ha escrito Claude con los totales de la semana; las cifras de arriba se calculan en tu dispositivo.
+  {%- else %}Este texto se calcula en tu dispositivo con tus movimientos.{% endif -%}
+</p>
+<a href="/asistente" class="btn btn--secondary w-full" data-press>{{ icon("auto_awesome") }}<span>Pregunta a Hucha</span></a>
+
+<style>
+/* Siete columnas sin hueco entre ellas y 12px más anchas que el contenido de la tarjeta por cada lado: cada día
+   mide al menos 44px de ancho en un móvil de 360px. El día elegido se marca con un fondo
+   redondeado y la barra entera en verde; nunca con una raya lateral. */
+.resumen-barras { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; align-items: end; margin-inline: -12px; }
+.resumen-col { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 6px 0; border-radius: 12px; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.resumen-col:focus-visible { outline-offset: -2px; }
+.resumen-val { font-size: 10px; line-height: 12px; color: var(--c-on-variant); max-width: 100%; overflow: hidden; text-overflow: clip; white-space: nowrap; }
+.resumen-track { height: 88px; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.resumen-bar { display: block; width: 58%; max-width: 28px; min-height: 3px; border-radius: 6px 6px 3px 3px; background: rgb(var(--rgb-primary) / .35); }
+.resumen-col.is-future .resumen-bar { background: rgb(var(--rgb-outline) / .25); }
+.resumen-dia { font-size: 12px; line-height: 16px; color: var(--c-on-variant); }
+.resumen-col.is-today .resumen-dia { color: var(--c-primary); font-weight: 600; }
+.resumen-col.is-selected { background: var(--c-surface-high); }
+.resumen-col.is-selected .resumen-bar { background: var(--c-primary); }
+.resumen-col.is-selected .resumen-val { color: var(--c-on); font-weight: 600; }
+.resumen-col.is-selected .resumen-dia { color: var(--c-on); font-weight: 700; }
+.resumen-col.is-selected.is-today .resumen-dia { color: var(--c-primary); }
+@media (hover: hover) { .resumen-col:hover { background: rgb(var(--rgb-outline) / .12); } .resumen-col.is-selected:hover { background: var(--c-surface-high); } }
+.resumen-cat-ico { font-size: 18px; }
+</style>
+{% endblock %}

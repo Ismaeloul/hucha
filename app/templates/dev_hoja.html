@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, field, amount_input, primary_button, secondary_button %}
+{% set tab = "" %}
+{% set title = "Hoja de ejemplo" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header("Hoja de ejemplo", "Catálogo", back_href="/dev/ui") }}
+{%- if error %}{{ alert(error) }}{% endif %}
+<form method="post" action="/dev/ui/hoja" class="flex flex-col gap-gutter-lg">
+  {{ amount_input("importe", importe|default(""), autofocus=True) }}
+  {{ field("Mensaje", "mensaje", mensaje|default(""), placeholder="Déjalo vacío para ver un error", hint="Si está vacío, el servidor responde 422 y la hoja se repinta.") }}
+  {{ primary_button("Guardar") }}
+</form>
+{{ secondary_button("Cerrar", attrs="data-sheet-close data-sheet-only") }}
+{% endblock %}

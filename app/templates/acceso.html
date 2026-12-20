@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_ui.html" import alert, field, primary_button %}
+{# Única pantalla pública. No enseña ningún dato de la app (ni saldos ni el aviso
+   de datos de ejemplo) y sus formularios son data-native: los envía el navegador. #}
+{% set tab = "" %}
+{% set title = "Crea tu contraseña" if crear else "Entrar" %}
+{% set depth = 0 %}
+{% set chrome = "none" %}
+{% block view %}
+<header class="pt-section flex flex-col items-center gap-gutter-md text-center">
+  <img src="/static/icon.svg" alt="" width="72" height="72" class="rounded-xl">
+  <div class="flex flex-col gap-gutter-xs">
+    <span class="font-body text-label-sm text-on-surface-variant">Hucha</span>
+    <h1 class="font-headline text-headline-lg text-on-surface">{{ "Crea tu contraseña" if crear else "Entra en Hucha" }}</h1>
+  </div>
+  <p class="font-body text-body-md text-on-surface-variant">
+    {%- if crear %}Es la única llave de Hucha. A partir de ahora hará falta para ver tus cuentas desde cualquier dispositivo. Para crearla hace falta el código que Hucha ha dejado en el ordenador donde está instalada.
+    {%- else %}Escribe tu contraseña para ver tus cuentas.{% endif -%}
+  </p>
+</header>
+
+{%- if error %}{{ alert(error) }}{% endif %}
+{%- if sin_cifrar %}{{ alert("Esta conexión no está cifrada (http). Quien esté en la misma red podría leer la contraseña al enviarla. Si puedes, entra por la dirección https de tu Hucha.", tone="warning") }}{% endif %}
+
+<form method="post" action="/entrar" class="flex flex-col gap-gutter-lg" data-native>
+  <input type="hidden" name="next" value="{{ next }}">
+  <section class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+    {%- if crear %}
+    {{ field("Código de instalación", "code", "", required=True,
+             hint="Está en la consola del servidor y en el fichero codigo-inicial.txt, junto a la base de datos. Solo vale una vez.",
+             attrs='autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" autofocus') }}
+    {{ field("Contraseña", "password", "", type="password", required=True,
+             hint="Mínimo " ~ min_length ~ " caracteres. Mejor una frase que solo sepas tú.",
+             attrs='autocomplete="new-password" autocapitalize="off" spellcheck="false" minlength="' ~ min_length ~ '" maxlength="' ~ max_length ~ '"') }}
+    {{ field("Repítela", "repeat", "", type="password", required=True,
+             attrs='autocomplete="new-password" autocapitalize="off" spellcheck="false" minlength="' ~ min_length ~ '" maxlength="' ~ max_length ~ '"') }}
+    {%- else %}
+    {{ field("Contraseña", "password", "", type="password", required=True,
+             attrs='autocomplete="current-password" autocapitalize="off" spellcheck="false" autofocus maxlength="' ~ max_length ~ '"') }}
+    {%- if pedir_desbloqueo %}
+    {{ field("Código de desbloqueo (opcional)", "code", "",
+             hint="Si eres el dueño y no quieres esperar: en la máquina donde corre Hucha ejecuta «python -m app.auth dispositivo» y escribe aquí el código que te dé, junto a tu contraseña.",
+             attrs='autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"') }}
+    {%- endif %}
+    {%- endif %}
+  </section>
+  {{ primary_button("Crear contraseña" if crear else "Entrar", icon="lock_open") }}
+</form>
+
+<p class="font-body text-label-sm text-outline flex items-start gap-gutter-xs pb-gutter-xl">
+  <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">info</span>
+  <span>No hay recuperación por correo. Si la olvidas, en el ordenador donde está instalada Hucha ejecuta <code class="font-mono">python -m app.auth reset</code>: te dará un código para crear una nueva aquí.</span>
+</p>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, field, select_field, primary_button, secondary_button %}
+{% set tab = "suscripciones" %}
+{% set title = "Editar compra a plazos" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header(title, plan.name, back_href="/aplazados") }}
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+<form method="post" action="/aplazados/{{ plan.id }}/editar" class="flex flex-col gap-gutter-lg">
+  <section class="bg-surface-container rounded-xl p-gutter-lg border border-outline-variant flex flex-col gap-gutter-md">
+    {{ field("Qué compraste", "name", form.name, required=True, attrs='autocomplete="off"') }}
+    {{ field("Con quién", "provider", form.provider, attrs='autocomplete="off"') }}
+    {{ select_field("Cuenta desde la que se cobra", "account", cuentas, form.account) }}
+    <p class="font-body text-label-sm text-on-surface-variant">El total y las cuotas no se cambian aquí. Si te has equivocado, elimina la compra y vuelve a añadirla.</p>
+  </section>
+  {{ primary_button("Guardar cambios") }}
+</form>
+
+<form method="post" action="/aplazados/{{ plan.id }}/eliminar"
+      data-confirm="¿Eliminar {{ plan.name }}?" data-confirm-text="Se borran también sus cuotas." data-confirm-action="Eliminar">
+  {{ secondary_button("Eliminar compra", icon="delete", type="submit", danger=True) }}
+</form>
+{% endblock %}

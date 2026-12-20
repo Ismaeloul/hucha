@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, field, select_field, option_group, toggle, primary_button, secondary_button %}
+{% set tab = "suscripciones" %}
+{% set title = "Editar suscripción" if sub else "Añadir suscripción" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header(title, sub.name if sub else "Suscripciones", back_href="/suscripciones") }}
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+<form method="post" action="{{ action }}" class="flex flex-col gap-gutter-lg" data-sub-form>
+  <section class="bg-surface-container rounded-xl p-gutter-lg border border-outline-variant flex flex-col gap-gutter-md">
+    {{ field("Nombre", "name", form.name, placeholder="Ej. Netflix, Spotify, iCloud+", required=True, attrs='autocomplete="off"') }}
+
+    <div class="grid grid-cols-5 gap-gutter-sm">
+      {{ field("Precio", "price", form.price, placeholder="0,00", required=True, inputmode="decimal", class="col-span-3", attrs='autocomplete="off"') }}
+      {{ select_field("Moneda", "currency", monedas, form.currency, class="col-span-2") }}
+    </div>
+
+    <div data-equiv hidden class="flex items-center justify-between px-gutter-md py-gutter-sm rounded-lg bg-surface-container-low border border-outline-variant">
+      <span class="font-body text-label-sm text-on-surface-variant">Equivalente al cambio de hoy</span>
+      <span data-equiv-eur class="font-body text-label-lg text-on-surface font-semibold tabular-nums"></span>
+    </div>
+
+    <div class="grid grid-cols-2 gap-gutter-sm">
+      {%- set opciones_pais = [] %}
+      {%- for code, par in paises.items() %}{% set _ = opciones_pais.append((code, par[0] ~ " " ~ par[1])) %}{% endfor %}
+      {{ select_field("País", "country", opciones_pais, form.country) }}
+      {{ field("Día de cobro", "billing_day", form.billing_day, type="number", required=True, attrs='min="1" max="31"') }}
+    </div>
+
+    {{ option_group("Cuenta de pago", "account", cuentas, form.account) }}
+
+    {{ field("La empresa me devuelve", "refund_pct", form.refund_pct, type="number", suffix="%", attrs='min="0" max="100"',
+             hint="Por ejemplo 50 para el abono de transporte. Déjalo en 0 si no aplica.") }}
+  </section>
+
+  <section class="bg-surface-container rounded-xl p-gutter-lg border border-outline-variant flex flex-col gap-gutter-md">
+    <div class="flex flex-col gap-gutter-xs">
+      <h2 class="font-body text-title-md text-on-surface">Periodo gratis</h2>
+      <p class="font-body text-label-sm text-on-surface-variant">Si empiezas con una prueba gratis, hasta que acabe cuenta 0 € y verás cuándo llega el primer cobro. Déjalo vacío si ya la pagas.</p>
+    </div>
+    <div class="grid grid-cols-2 gap-gutter-sm">
+      {{ field("Gratis hasta", "trial_until", form.trial_until, type="date", attrs='min="2000-01-01" max="2100-12-31"') }}
+      {{ field("O meses gratis desde hoy", "trial_months", form.trial_months, type="number", inputmode="numeric", attrs='min="1" max="36"') }}
+    </div>
+  </section>
+
+  <section class="bg-surface-container rounded-xl p-gutter-lg border border-outline-variant flex flex-col gap-gutter-md">
+    {{ toggle("La comparto", "shared", form.shared, hint="Reparte el coste con otras personas") }}
+
+    <div data-shared-fields{% if not form.shared %} hidden{% endif %} class="flex flex-col gap-gutter-md pt-gutter-md border-t border-outline-variant">
+      {{ option_group("Plataforma", "platform", plataformas, form.platform, cols=3, pill=True) }}
+      {{ field("Cuánto recibo al mes", "received", form.received, placeholder="0,00", inputmode="decimal", suffix="€", attrs='autocomplete="off"') }}
+    </div>
+
+    <div class="bg-secondary-container rounded-lg px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+      <span class="font-body text-label-sm text-on-secondary-container">Resultado neto</span>
+      <span data-net class="font-body text-label-lg font-semibold text-primary tabular-nums">—</span>
+    </div>
+  </section>
+
+  {{ primary_button("Guardar cambios" if sub else "Guardar suscripción") }}
+</form>
+
+{%- if sub %}
+<form method="post" action="/suscripciones/{{ sub.id }}/eliminar"
+      data-confirm="¿Eliminar {{ sub.name }}?" data-confirm-text="Dejará de contar en tu total mensual." data-confirm-action="Eliminar">
+  {{ secondary_button("Eliminar suscripción", icon="delete", type="submit", danger=True) }}
+</form>
+{%- endif %}
+
+<script>
+(function () {
+  /* Se ejecuta cada vez que este formulario se monta (página suelta u hoja). */
+  const root = Hucha.root();
+  const form = root.querySelector('form[data-sub-form]');
+  if (!form) return;
+  const RATES = {{ rates|tojson }};
+  const el = (name) => form.elements[name];
+  const equivBox = root.querySelector('[data-equiv]'), equiv = root.querySelector('[data-equiv-eur]');
+  const sharedBox = root.querySelector('[data-shared-fields]'), net = root.querySelector('[data-net]');
+
+  function recalcular() {
+    const precio = Hucha.parseAmount(el('price').value);
+    const moneda = el('currency').value;
+    const rate = moneda === 'EUR' ? 1 : RATES[moneda];
+    const comparto = el('shared').checked;
+    sharedBox.hidden = !comparto;
+    equivBox.hidden = moneda === 'EUR';
+    if (precio === null || !rate) {
+      equiv.textContent = rate ? '—' : 'sin cambio disponible';
+      net.textContent = '—';
+      return;
+    }
+    const enEuros = precio / rate;
+    equiv.textContent = '≈ ' + Hucha.eur(enEuros);
+    const devuelve = Math.min(100, Math.max(0, parseFloat(el('refund_pct').value) || 0));
+    const recibo = comparto ? (Hucha.parseAmount(el('received').value) || 0) : 0;
+    const neto = enEuros * (100 - devuelve) / 100 - recibo;
+    net.textContent = neto < 0 ? 'Ganas ' + Hucha.eur(-neto) + '/mes' : 'Te cuesta ' + Hucha.eur(neto) + '/mes';
+  }
+  form.addEventListener('input', recalcular);
+  form.addEventListener('change', recalcular);
+  recalcular();
+})();
+</script>
+{% endblock %}

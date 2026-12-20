@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, alert, stat, icon %}
+{% set tab = "" %}
+{% set title = "Sincronización de Swile" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+<style>
+  .swile-ref { font-family: ui-monospace, monospace; font-size: 13px; word-break: break-all; user-select: all; }
+</style>
+{{ page_header("Swile", "Última sincronización", back_href="/swile") }}
+
+<p class="font-body text-label-lg text-on-surface-variant tabular-nums">
+  {%- if when %}{{ when.date()|dia_relativo }} a las {{ when.strftime("%H:%M") }}{% endif %}
+  {%- if report.first %} · primera descarga{% endif %}
+</p>
+
+{%- if not report.ok %}
+{{ alert("No se ha importado nada. " ~ (report.error or "Ha fallado la sincronización.")) }}
+{%- if report.error_ref %}
+<p class="font-body text-label-lg text-on-surface-variant">
+  Código para el desarrollador: <span class="swile-ref text-on-surface">{{ report.error_ref }}</span>. Mándale solo eso; nunca tu contraseña ni el valor de una cookie.
+</p>
+{%- endif %}
+{%- if report.error_code == "DEMO" %}
+<form method="post" action="/ajustes/demo/borrar" data-follow
+      data-confirm="¿Borrar los datos de ejemplo?"
+      data-confirm-text="Se borran los movimientos, suscripciones y retiradas de ejemplo. Lo que hayas añadido tú y los saldos que hayas puesto a mano se quedan."
+      data-confirm-action="Borrar">
+  <button type="submit" class="btn btn--secondary w-full" data-press>{{ icon("delete_sweep") }}<span>Borrar datos de ejemplo</span></button>
+</form>
+{%- elif sw.state == "caducada" %}
+{{ alert("Swile vuelve a llevarse a mano hasta que conectes otra vez.", "warning") }}
+{%- endif %}
+{%- else %}
+<div class="grid grid-cols-2 gap-gutter-sm">
+  {{ stat("Movimientos nuevos", report.new) }}
+  {{ stat("Pendientes", report.pending) }}
+  {{ stat("Ya estaban", report.known) }}
+  {{ stat("No importados", skipped_total) }}
+</div>
+
+{%- if report.balance_cents is not none %}
+{{ alert("Saldo de Swile fijado con el que dice Swile: " ~ report.balance_cents|eur ~ ".", "mint") }}
+{%- elif report.balance_problem == "moneda" %}
+{{ alert("Swile da el saldo en otra moneda. Hucha no lo ha tocado: sigue siendo el que pones tú.", "warning") }}
+{%- else %}
+{{ alert("Swile ha dado el saldo de una forma que Hucha no reconoce (no se sabe si son euros o céntimos). No lo ha tocado: sigue siendo el que pones tú. Código para el desarrollador: SW-UNITS-200-saldo.", "warning") }}
+{%- endif %}
+
+{%- if report.history_from %}
+{{ alert("El historial de Swile en Hucha empieza el " ~ report.history_from|fecha_corta ~ " de " ~ report.history_from[:4] ~ ". Antes de esa fecha Swile no ha dado nada (o tiene más de dos años).", "neutral") }}
+{%- elif not report.new and not report.known %}
+{{ alert("Swile no ha devuelto ninguna operación de tickets de comida. Hucha empieza a contar desde hoy.", "neutral") }}
+{%- endif %}
+
+<ul class="flex flex-col gap-gutter-xs font-body text-body-md text-on-surface-variant tabular-nums">
+  {%- if report.adopted %}<li>{{ report.adopted }} {{ "ya lo habías apuntado" if report.adopted == 1 else "ya los habías apuntado" }} a mano: se {{ "ha enlazado" if report.adopted == 1 else "han enlazado" }} con Swile, sin duplicar.</li>{% endif %}
+  {%- if report.split %}<li>{{ report.split }} {{ "pago se hizo" if report.split == 1 else "pagos se hicieron" }} a medias entre Swile y tu tarjeta: aquí entra solo la parte de Swile; la de la tarjeta llega por el banco. Lo verás explicado en la nota del movimiento.</li>{% endif %}
+  {%- if report.refund_hints %}<li>{{ report.refund_hints }} {{ "operación lleva" if report.refund_hints == 1 else "operaciones llevan" }} una marca de reembolso dentro del propio pago. Hucha no sabe todavía cómo presenta Swile esos casos y ha apuntado el importe tal como viene: revísa{{ "lo" if report.refund_hints == 1 else "los" }} en Movimientos.</li>{% endif %}
+  {%- if skipped.rechazado %}<li>{{ skipped.rechazado }} {{ "pago rechazado o anulado" if skipped.rechazado == 1 else "pagos rechazados o anulados" }}: no se {{ "ha" if skipped.rechazado == 1 else "han" }} importado.</li>{% endif %}
+  {%- if skipped.otra_cartera %}<li>{{ skipped.otra_cartera }} de otra cartera de Swile (regalo u otra) o pagados enteros con tu tarjeta: no son de los tickets de comida.</li>{% endif %}
+  {%- if skipped.moneda %}<li>{{ skipped.moneda }} en otra moneda: no se {{ "ha" if skipped.moneda == 1 else "han" }} importado.</li>{% endif %}
+  {%- if skipped.estado %}<li>{{ skipped.estado }} con un estado que Hucha no conoce{% if report.skipped_statuses %} ({{ report.skipped_statuses|join(", ") }}){% endif %}: no se {{ "ha" if skipped.estado == 1 else "han" }} importado, para no apuntar algo equivocado. Díselo al desarrollador.</li>{% endif %}
+  {%- if skipped.invalido %}<li>{{ skipped.invalido }} que no se {{ "ha" if skipped.invalido == 1 else "han" }} podido leer (sin fecha o sin partes): no se {{ "ha" if skipped.invalido == 1 else "han" }} importado.</li>{% endif %}
+  {%- if skipped.cero %}<li>{{ skipped.cero }} de importe cero.</li>{% endif %}
+  {%- if skipped.antiguo %}<li>{{ skipped.antiguo }} de hace más de dos años: no se {{ "ha" if skipped.antiguo == 1 else "han" }} importado.</li>{% endif %}
+  {%- if report.pending %}<li>Los pendientes son solo informativos: no cuentan en los totales hasta que Swile los da por hechos, y se sustituyen en cada sincronización.</li>{% endif %}
+  {%- if report.earliest %}<li>La operación más antigua que ha dado Swile esta vez: {{ report.earliest|fecha_corta }} de {{ report.earliest[:4] }}.</li>{% endif %}
+</ul>
+{%- if report.incomplete %}
+{{ alert("Swile ha cortado la descarga antes de terminar: puede faltar la parte más antigua. Sincroniza otra vez para intentarlo.", "warning") }}
+{%- endif %}
+{%- endif %}
+
+<a href="/movimientos?cuenta=swile" class="btn btn--primary w-full" data-press>{{ icon("receipt_long") }}<span>Ver movimientos de Swile</span></a>
+<a href="/swile" class="btn btn--secondary w-full" data-press>{{ icon("arrow_back") }}<span>Volver a la conexión</span></a>
+<div class="pb-gutter-xl"></div>
+{% endblock %}

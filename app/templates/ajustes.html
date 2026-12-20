@@ -1,0 +1,373 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, section_title, card, badge, alert, field, primary_button, icon, toggle, select_field, option_group %}
+{% set tab = "" %}
+{% set title = "Ajustes" %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+<style>
+  .ajustes-row { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 16px; text-decoration: none; color: inherit; }
+  .ajustes-row--sub { min-height: 52px; padding-left: 68px; }
+  .ajustes-tile { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--c-surface-high); color: var(--c-on-variant); }
+  .ajustes-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px; background: var(--c-surface-highest); }
+  .ajustes-bar > span { display: block; height: 100%; min-width: 2px; transform-origin: left; animation: ajustes-grow 700ms cubic-bezier(.2,.8,.2,1) both; }
+  .ajustes-bar > span:nth-child(2) { animation-delay: 60ms; } .ajustes-bar > span:nth-child(3) { animation-delay: 120ms; } .ajustes-bar > span:nth-child(4) { animation-delay: 180ms; }
+  @keyframes ajustes-grow { from { transform: scaleX(0); opacity: .3; } to { transform: scaleX(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .ajustes-bar > span { animation: none; } }
+  .ajustes-dot { width: 8px; height: 8px; border-radius: 999px; flex: none; }
+  .ajustes-key { font-family: "Spline Sans Mono", ui-monospace, monospace; letter-spacing: .5px; }
+</style>
+
+{{ page_header("Tu Hucha", "Ajustes", back_href="/") }}
+
+{# ───────── Cuentas y conexiones ───────── #}
+<section aria-labelledby="aj-cuentas" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Cuentas y conexiones", "Poner saldos", link_sheet="/ajustes/saldos", id="aj-cuentas") }}
+
+  {%- if not (cuentas.boursobank.banco.connected or cuentas.revolut.banco.connected or cuentas.swile.swile.connected) %}
+  {{ alert("Ninguna cuenta está conectada todavía: los saldos y los movimientos los pones tú. Boursobank y Revolut se pueden conectar en modo de solo lectura desde «Conexión con el banco», y Swile desde «Conexión con Swile» (tampoco puede pagar ni cambiar nada, y no es una conexión oficial).", "neutral", icon="info") }}
+  {%- endif %}
+  <div class="grid grid-cols-2 gap-gutter-sm">
+    <a href="/banco" class="btn btn--secondary w-full" data-press>{{ icon("account_balance") }}<span>Conexión con el banco</span></a>
+    <a href="/swile" class="btn btn--secondary w-full" data-press>{{ icon("restaurant") }}<span>Conexión con Swile</span></a>
+  </div>
+
+  <ul class="list bg-surface-container rounded-lg divide-y divide-outline-variant border border-outline-variant overflow-hidden" data-stagger>
+    {%- for key in ["boursobank", "lep", "livret_a", "revolut", "swile"] %}
+    {%- set a = cuentas[key] %}
+    {%- set sub = key in ("lep", "livret_a") %}
+    {%- set destino = "boursobank" if sub else key %}
+    <li class="list-row{% if sub %} bg-surface-container-low{% endif %}">
+      <a href="/ajustes/conexion/{{ destino }}" data-sheet class="ajustes-row{% if sub %} ajustes-row--sub{% endif %}" data-press>
+        <span class="visually-hidden">Abrir {{ a.name }}: </span>
+        {%- if not sub %}
+        <span class="ajustes-tile">{{ icon(a.icono) }}</span>
+        {%- endif %}
+        <span class="flex flex-col min-w-0 flex-1">
+          <span class="font-body {{ 'text-label-lg text-on-surface-variant' if sub else 'text-title-md text-on-surface' }} truncate">{{ a.name }}</span>
+          <span class="font-body text-label-sm text-outline truncate tabular-nums">
+            {%- if sub %}Ahorro · no se toca{% else %}{{ a.actualizado }}{% endif -%}
+          </span>
+        </span>
+        <span class="flex flex-col items-end gap-gutter-xs shrink-0">
+          <span class="font-body {{ 'text-label-lg text-on-surface-variant' if sub else 'text-title-md text-on-surface' }} tabular-nums">{{ a.balance_cents|eur }}</span>
+          {%- if not sub %}{{ badge(a.estado, a.estado_tono) }}{% endif %}
+        </span>
+        <span class="material-symbols-outlined text-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+      </a>
+    </li>
+    {%- endfor %}
+  </ul>
+  <p class="font-body text-label-sm text-on-surface-variant px-gutter-xs tabular-nums">En total tienes {{ total|eur }} entre las cinco cuentas.</p>
+</section>
+
+{# ───────── Reparto del mes ───────── #}
+<section aria-labelledby="aj-reparto" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Reparto del mes", "Cambiar", link_sheet="/ajustes/reparto", id="aj-reparto") }}
+  {%- set sal = reparto.salary if reparto.salary > 0 else 1 %}
+  {% call card(sheet="/ajustes/reparto", pad="md") %}
+    <span class="visually-hidden">Cambiar el reparto: </span>
+    <div class="flex items-end justify-between gap-gutter-md">
+      <div class="flex flex-col min-w-0">
+        <span class="font-body text-label-sm text-on-surface-variant">Nómina · el día {{ reparto.payday }} en Boursobank</span>
+        <span class="font-headline text-headline-md text-on-surface tabular-nums">{{ reparto.salary|eur }}</span>
+      </div>
+      <div class="flex flex-col items-end shrink-0">
+        <span class="font-body text-label-sm text-on-surface-variant">Te queda de colchón</span>
+        <span class="font-headline text-headline-md tabular-nums {{ 'text-warning' if colchon < 0 else 'text-primary' }}">{{ colchon|eur }}</span>
+      </div>
+    </div>
+    {%- if reparto.salary > 0 %}
+    {%- set partes = [
+      ("Ahorro", reparto.savings, "var(--c-primary)"),
+      ("Mamá", reparto.mom, "var(--c-secondary)"),
+      ("Revolut", revolut_mes, "var(--c-outline)"),
+      ("Colchón", colchon if colchon > 0 else 0, "var(--c-primary-dim)"),
+    ] %}
+    <div class="ajustes-bar" aria-hidden="true">
+      {%- for nombre, cents, color in partes if cents > 0 %}
+      <span style="width: {{ (100 * cents / sal)|round(2) }}%; background: {{ color }};"></span>
+      {%- endfor %}
+    </div>
+    {%- endif %}
+    <ul class="flex flex-col gap-gutter-xs">
+      <li class="flex items-center justify-between gap-gutter-sm min-h-[24px]">
+        <span class="flex items-center gap-gutter-sm min-w-0"><span class="ajustes-dot" style="background: var(--c-primary)"></span><span class="font-body text-body-md text-on-surface truncate">Ahorro (LEP y Livret A)</span></span>
+        <span class="font-body text-body-md text-on-surface tabular-nums shrink-0">{{ reparto.savings|eur }}</span>
+      </li>
+      <li class="flex items-center justify-between gap-gutter-sm min-h-[24px]">
+        <span class="flex items-center gap-gutter-sm min-w-0"><span class="ajustes-dot" style="background: var(--c-secondary)"></span><span class="font-body text-body-md text-on-surface truncate">Para mamá</span></span>
+        <span class="font-body text-body-md text-on-surface tabular-nums shrink-0">{{ reparto.mom|eur }}</span>
+      </li>
+      <li class="flex items-center justify-between gap-gutter-sm min-h-[24px]">
+        <span class="flex items-center gap-gutter-sm min-w-0"><span class="ajustes-dot" style="background: var(--c-outline)"></span><span class="font-body text-body-md text-on-surface truncate">A Revolut, {{ reparto.revolut_weekly|eur }} por semana</span></span>
+        <span class="font-body text-body-md text-on-surface tabular-nums shrink-0">≈ {{ revolut_mes|eur }}</span>
+      </li>
+      <li class="flex items-center justify-between gap-gutter-sm min-h-[24px] pt-gutter-xs border-t border-outline-variant">
+        <span class="flex items-center gap-gutter-sm min-w-0"><span class="ajustes-dot" style="background: var(--c-primary-dim)"></span><span class="font-body text-body-md text-on-surface-variant truncate">Swile para comida, aparte</span></span>
+        <span class="font-body text-body-md text-on-surface-variant tabular-nums shrink-0">{{ reparto.swile_monthly|eur }}</span>
+      </li>
+    </ul>
+    {%- if colchon < 0 %}
+    <p class="font-body text-label-sm text-warning">Lo que repartes supera la nómina en {{ (-colchon)|eur }}.</p>
+    {%- endif %}
+  {% endcall %}
+</section>
+
+{# ───────── Avisos de pagos ───────── #}
+<section aria-labelledby="aj-avisos" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Avisos de pagos", id="aj-avisos") }}
+  {% call card(pad="md") %}
+    <p class="font-body text-body-md text-on-surface-variant">En Inicio, «Próximos pagos» resalta las suscripciones y las cuotas que se cobran dentro de estos días.</p>
+    <form method="post" action="/ajustes/avisos" class="flex items-end gap-gutter-sm">
+      {{ field("Avisarme con", "dias", aviso_dias, type="number", suffix="días", required=True, class="w-36",
+               error=aviso_error or None,
+               attrs='min="' ~ aviso_min ~ '" max="' ~ aviso_max ~ '" step="1" inputmode="numeric" autocomplete="off"') }}
+      <button type="submit" class="btn btn--secondary shrink-0{% if aviso_error %} self-center{% endif %}" data-press><span>Guardar</span></button>
+    </form>
+  {% endcall %}
+</section>
+
+{# ───────── Apariencia ───────── #}
+<section aria-labelledby="aj-apariencia" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Apariencia", id="aj-apariencia") }}
+  {% call card(pad="md") %}
+    {%- if tema_error %}{{ alert(tema_error) }}{% endif %}
+    <form method="post" action="/ajustes/apariencia" class="flex flex-col gap-gutter-sm">
+      {{ option_group("Tema", "theme", tema_opciones, value=tema, cols=3,
+                      hint="Automático usa el tema claro u oscuro que tenga tu dispositivo.", attrs="data-autosubmit") }}
+      <noscript><button type="submit" class="btn btn--secondary btn--small">Guardar tema</button></noscript>
+    </form>
+  {% endcall %}
+</section>
+
+{# ───────── Asistente (Claude) ───────── #}
+<section aria-labelledby="aj-asistente" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Asistente (Claude)", id="aj-asistente") }}
+  {% call card(pad="md") %}
+    <div class="flex items-start gap-gutter-md">
+      <span class="ajustes-tile">{{ icon("auto_awesome") }}</span>
+      <div class="flex flex-col gap-gutter-xs min-w-0">
+        <span class="flex flex-wrap items-center gap-gutter-sm">
+          <span class="font-body text-title-md text-on-surface">Respuestas con Claude</span>
+          {%- if not key_saved %}{{ badge("Sin clave") }}
+          {%- elif ai_offline %}{{ badge("Sin conexión") }}
+          {%- elif ai_prueba and ai_prueba.ok %}{{ badge("Funciona", "mint") }}
+          {%- elif ai_prueba %}{{ badge("No funciona", "error") }}
+          {%- else %}{{ badge("Clave sin probar") }}{% endif %}
+        </span>
+        <p class="font-body text-body-md text-on-surface-variant">
+          {%- if key_saved %}Con la clave, Hucha usa Claude en el chat, para categorizar gastos y para el resumen semanal.
+          {%- else %}Sin clave, todo se calcula en este dispositivo y no sale nada de aquí.{% endif -%}
+        </p>
+      </div>
+    </div>
+
+    {%- if asistente_error %}{{ alert(asistente_error) }}{% endif %}
+
+    {%- if key_saved %}
+    <div class="flex items-center justify-between gap-gutter-md rounded-lg bg-surface-container-low border border-outline-variant px-gutter-md py-gutter-sm">
+      <div class="flex flex-col min-w-0">
+        <span class="font-body text-label-lg text-on-surface">Guardada</span>
+        <span class="font-body text-label-sm text-on-surface-variant truncate">{% if key_tail %}Termina en <span class="ajustes-key">••••{{ key_tail }}</span>{% else %}Clave guardada{% endif %}</span>
+      </div>
+      <form method="post" action="/ajustes/asistente/quitar" class="shrink-0"
+            data-confirm="¿Quitar la clave de Claude?" data-confirm-text="El asistente volverá a calcularlo todo en este dispositivo." data-confirm-action="Quitar">
+        <button type="submit" class="btn btn--danger btn--small" data-press><span>Quitar</span></button>
+      </form>
+    </div>
+    <div class="flex items-center justify-between gap-gutter-md">
+      <span class="font-body text-label-sm text-on-surface-variant min-w-0">
+        {%- if ai_prueba %}{{ ai_prueba.texto }}{% if ai_prueba.cuando %} ({{ ai_prueba.cuando }}){% endif %}
+        {%- else %}Aún no se ha probado esta clave.{% endif -%}
+      </span>
+      <form method="post" action="/ajustes/asistente/probar" class="shrink-0">
+        <button type="submit" class="btn btn--secondary btn--small" data-press{% if ai_offline %} disabled{% endif %}>{{ icon("network_check") }}<span>Probar conexión</span></button>
+      </form>
+    </div>
+    {%- endif %}
+
+{%- if sin_cifrar %}
+    {{ alert("Estás usando Hucha por http, sin cifrar: lo que escribas aquí viaja en claro por la red. Si puedes, hazlo desde la dirección https de tu Hucha.", tone="warning") }}
+    {%- endif %}
+    <form method="post" action="/ajustes/asistente" class="flex flex-col gap-gutter-md">
+      {{ field("Cambiar la clave" if key_saved else "Clave de la API de Anthropic", "api_key", "", type="password",
+               placeholder="sk-ant-…",
+               hint="Déjalo vacío para mantener la que hay." if key_saved else "La creas en console.anthropic.com.",
+               attrs='autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true"') }}
+      {{ select_field("Modelo", "model", model_options, value=model,
+               hint="Automático usa el modelo barato para categorizar y uno intermedio para escribir. Cuanto más potente, más cuesta cada uso.") }}
+      {{ primary_button("Guardar", icon="check") }}
+    </form>
+    <p class="font-body text-label-sm text-outline flex items-start gap-gutter-xs">
+      <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">lock_open</span>
+      <span>La clave se guarda sin cifrar en la base de datos de Hucha, en este ordenador.</span>
+    </p>
+
+    <form method="post" action="/ajustes/asistente/opciones" class="flex flex-col border-t border-outline-variant pt-gutter-sm">
+      {{ toggle("Categorizar gastos con Claude", "ai_auto_categorize", checked=ai_auto_categorize,
+                hint="Para los comercios que no conocen tus reglas. Si no los reconoce por el nombre, los busca en internet cuando pulsas «Categorizar».", attrs="data-autosubmit") }}
+      {{ toggle("Resumen semanal con Claude", "ai_weekly_summary", checked=ai_weekly_summary,
+                hint="Solo cuando pulsas «Escribir con Claude» en Resumen.", attrs="data-autosubmit") }}
+      <noscript><button type="submit" class="btn btn--secondary btn--small">Guardar opciones</button></noscript>
+    </form>
+    <p class="font-body text-label-sm text-on-surface-variant">
+      Qué se envía a Anthropic: en el chat, tu conversación reciente y un resumen de tus cifras (saldos, totales, suscripciones, pagos aplazados y los últimos movimientos); además, el asistente puede consultar lo que necesite para contestarte o prepararte un cambio: movimientos (importe, fecha, cuenta, categoría y tu nota; como descripción, en los que llegan del banco solo el nombre del comercio de los pagos con tarjeta y de los recibos, sin números de tarjeta ni de cuenta, y en los que apuntas tú, lo que escribiste), suscripciones, cuotas, ahorro, categorías, reglas y saldos, y las cuentas que hace la propia app con esas cifras para aconsejarte (cuánto sueles gastar por categoría, cuánto suman las transferencias a otras personas sin sus nombres, el importe y el día habituales de tu nómina, cómo quedaría tu saldo día a día con una compra, una propuesta de reparto y lo que falta para llenar el LEP). De una transferencia no se envía el nombre de la otra persona: el asistente solo ve que es una transferencia, su importe y su fecha. Las respuestas que calcula la propia app (sin Claude) tampoco se reenvían después. Nunca se envían tu contraseña, tus claves, el IBAN ni el texto original del banco. El asistente solo propone cambios: nada se guarda hasta que pulsas Guardar;
+      al categorizar, de los gastos sin categoría, el nombre de a quién se pagó, limpio de importes, fechas y números: en los que llegan del banco, solo si son pagos con tarjeta o recibos (si quien cobra es una persona, por ejemplo un médico, ese nombre es el suyo), y en los que apuntas a mano, la descripción que escribes; nunca transferencias. Cuando pulsas «Categorizar» en Movimientos y Claude no reconoce por el nombre un comercio de un movimiento que llegó del banco o de Swile, lo busca en internet (lo que apuntas a mano no se busca nunca): para eso sale ese mismo nombre con su ciudad (nada más: ni importes, ni fechas, ni cuentas), y la búsqueda la hace Anthropic desde sus servidores, así que ese nombre llega también al buscador que usa. Cada búsqueda cuesta alrededor de un céntimo y, además, se paga lo que Claude lee de los resultados, que suele ser más que la búsqueda en sí: el coste aproximado de cada vez se enseña al terminar, en la tarjeta de Movimientos. Nunca se hacen más de 40 búsquedas por pulsación;
+      en el resumen semanal, los totales de la semana por categoría y por cuenta y el gasto más grande (importe y ese mismo nombre, con las mismas reglas).
+      Cada uso se cobra en tu cuenta de Anthropic.
+    </p>
+    <a href="/ajustes/reglas" class="flex items-center justify-between gap-gutter-md min-h-[48px] border-t border-outline-variant pt-gutter-sm text-on-surface" data-press>
+      <span class="flex items-center gap-gutter-sm min-w-0">{{ icon("rule") }}<span class="font-body text-title-md truncate">Reglas de categorías</span></span>
+      <span class="material-symbols-outlined text-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+    </a>
+  {% endcall %}
+</section>
+
+{# ───────── Datos ───────── #}
+<section aria-labelledby="aj-datos" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Datos", id="aj-datos") }}
+  <ul class="list bg-surface-container rounded-lg divide-y divide-outline-variant border border-outline-variant overflow-hidden">
+    <li class="ajustes-row">
+      <span class="ajustes-tile">{{ icon("science") }}</span>
+      <span class="flex flex-col min-w-0 flex-1">
+        <span class="font-body text-title-md text-on-surface truncate">Datos de ejemplo</span>
+        <span class="font-body text-label-sm text-on-surface-variant">{{ "Estás viendo movimientos de muestra" if demo else "No hay datos de ejemplo" }}</span>
+      </span>
+      {%- if demo %}
+      <form method="post" action="/ajustes/demo/borrar" class="shrink-0"
+            data-confirm="¿Borrar los datos de ejemplo?"
+            data-confirm-text="Se borran los movimientos, suscripciones y retiradas de ejemplo. Lo que hayas añadido tú y los saldos que hayas puesto a mano se quedan."
+            data-confirm-action="Borrar">
+        <button type="submit" class="btn btn--danger btn--small" data-press><span>Borrar</span></button>
+      </form>
+      {%- else %}
+      <form method="post" action="/ajustes/demo/cargar" class="shrink-0"
+            data-confirm="¿Cargar datos de ejemplo?" data-confirm-tone="neutral"
+            data-confirm-text="Se añaden movimientos de muestra para probar la app. Podrás borrarlos aquí mismo."
+            data-confirm-action="Cargar">
+        <button type="submit" class="btn btn--secondary btn--small" data-press><span>Cargar</span></button>
+      </form>
+      {%- endif %}
+    </li>
+    <li class="ajustes-row">
+      <span class="ajustes-tile">{{ icon("currency_exchange") }}</span>
+      <span class="flex flex-col min-w-0 flex-1">
+        <span class="font-body text-title-md text-on-surface truncate">Tipo de cambio</span>
+        <span class="font-body text-label-sm text-on-surface-variant truncate tabular-nums">
+          {%- if fx_fetched %}{{ "Actualizado hoy" if fx_fetched.date() == today else "Actualizado el " ~ fx_fetched.date()|fecha_corta }} a las {{ fx_fetched.strftime("%H:%M") }}
+          {%- else %}Aún no se ha descargado{% endif -%}
+        </span>
+      </span>
+      <form method="post" action="/ajustes/cambio" class="shrink-0">
+        <button type="submit" class="btn btn--secondary btn--small" data-press><span>Actualizar</span></button>
+      </form>
+    </li>
+    <li class="ajustes-row">
+      <span class="ajustes-tile">{{ icon("forum") }}</span>
+      <span class="flex flex-col min-w-0 flex-1">
+        <span class="font-body text-title-md text-on-surface truncate">Conversación del asistente</span>
+        <span class="font-body text-label-sm text-on-surface-variant tabular-nums">{% if mensajes %}{{ mensajes }} mensaje{{ "" if mensajes == 1 else "s" }}{% else %}Vacía{% endif %}</span>
+      </span>
+      <form method="post" action="/ajustes/chat/vaciar" class="shrink-0"
+            data-confirm="¿Vaciar la conversación?" data-confirm-text="Se borran todos los mensajes del asistente." data-confirm-action="Vaciar">
+        <button type="submit" class="btn btn--secondary btn--small" data-press{% if not mensajes %} disabled{% endif %}><span>Vaciar</span></button>
+      </form>
+    </li>
+  </ul>
+</section>
+
+{# ───────── Copias de seguridad (app/backups.py) ───────── #}
+<section aria-labelledby="aj-copias" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Copias de seguridad", id="aj-copias") }}
+  {% call card(pad="md") %}
+    <div class="flex flex-col gap-gutter-xs">
+      <p class="font-body text-title-md text-on-surface tabular-nums">
+        {%- if copias.last %}Última copia: {{ "hoy" if copias.last.when.date() == today else "el " ~ copias.last.when.date()|fecha_corta }} a las {{ copias.last.when.strftime("%H:%M") }} · {{ copias.last.size_text }}
+        {%- else %}Todavía no hay ninguna copia{% endif -%}
+      </p>
+      <p class="font-body text-label-sm text-on-surface-variant tabular-nums">
+        {%- if copias.count %}Hay {{ copias.count }} {{ "copia guardada" if copias.count == 1 else "copias guardadas" }} ({{ copias.total_text }} en total){% if copias.count > 1 %}; la más antigua es del {{ copias.oldest|fecha_corta }}{% if copias.oldest.year != today.year %} de {{ copias.oldest.year }}{% endif %}{% endif %}. {% endif -%}
+        Hucha hace una cada día mientras está encendida y conserva las de los últimos {{ copias.keep_daily }} días y la primera de cada uno de los últimos {{ copias.keep_months }} meses.
+      </p>
+    </div>
+    {%- if copias.error %}
+    {{ alert("La última copia no se pudo hacer" ~ ((" (" ~ copias.error.when.date()|fecha_corta ~ ", " ~ copias.error.when.strftime("%H:%M") ~ ")") if copias.error.when else "") ~ ". " ~ copias.error.text, tone="warning") }}
+    {%- endif %}
+    <div class="flex flex-col gap-gutter-xs">
+      <span class="font-body text-label-sm text-on-surface-variant">Están en esta carpeta del ordenador donde corre Hucha:</span>
+      <span class="font-body text-label-sm text-on-surface break-all select-all">{{ copias.folder }}</span>
+      <span class="font-body text-label-sm text-on-surface-variant">Cada copia lleva todo lo que hay en Hucha, también tu clave de Anthropic y la conexión con el banco tal como estaban ese día (aunque luego las cambies o las quites): no la compartas ni la saques de esa carpeta sin cuidado.</span>
+    </div>
+    <form method="post" action="/ajustes/copias">
+      <button type="submit" class="btn btn--secondary w-full" data-press>{{ icon("backup") }}<span>Hacer una copia ahora</span></button>
+    </form>
+  {% endcall %}
+</section>
+
+{# ───────── Seguridad ───────── #}
+<section aria-labelledby="aj-seguridad" class="flex flex-col gap-gutter-sm">
+  {{ section_title("Seguridad", id="aj-seguridad") }}
+  {%- if sin_cifrar %}
+  {{ alert("Estás entrando por http, sin cifrar. En la red de casa suele bastar, pero quien esté en la misma red podría leer tu contraseña y tu sesión. Lo seguro es entrar por una dirección https propia de Hucha (Tailscale o un túnel).", tone="warning") }}
+  {%- endif %}
+  {%- if zona_problema %}
+  {{ alert(zona_problema, tone="warning") }}
+  {%- endif %}
+  {%- if intentos.fallos %}
+  {{ alert((("Ha habido 1 intento fallido" if intentos.fallos == 1 else "Ha habido " ~ intentos.fallos ~ " intentos fallidos") ~ " de entrar en las últimas 24 horas desde navegadores que Hucha no conoce" ~ ((" (el último, " ~ intentos.ultimo_texto ~ ")") if intentos.ultimo_texto else "") ~ "." ~ (" Ahora mismo Hucha hace esperar a todos los navegadores nuevos." if intentos.freno_general else "") ~ " Si no has sido tú, alguien está probando contraseñas."), tone="warning") }}
+  {%- endif %}
+  <ul class="list bg-surface-container rounded-lg divide-y divide-outline-variant border border-outline-variant overflow-hidden">
+    <li class="ajustes-row">
+      <span class="ajustes-tile">{{ icon("password") }}</span>
+      <span class="flex flex-col min-w-0 flex-1">
+        <span class="font-body text-title-md text-on-surface truncate">Contraseña</span>
+        <span class="font-body text-label-sm text-on-surface-variant">Hace falta para entrar en Hucha</span>
+      </span>
+      <a href="/ajustes/seguridad/clave" data-sheet class="btn btn--secondary btn--small shrink-0" data-press><span>Cambiar</span></a>
+    </li>
+    <li class="ajustes-row">
+      <span class="ajustes-tile">{{ icon("devices") }}</span>
+      <span class="flex flex-col min-w-0 flex-1">
+        <span class="font-body text-title-md text-on-surface truncate">Sesiones</span>
+        <span class="font-body text-label-sm text-on-surface-variant tabular-nums">{% if sesiones <= 1 %}Solo este navegador{% else %}{{ sesiones }}, contando este navegador{% endif %}</span>
+      </span>
+      <form method="post" action="/ajustes/seguridad/sesiones" class="shrink-0"
+            data-confirm="¿Cerrar las demás sesiones?" data-confirm-text="Los otros navegadores y dispositivos tendrán que volver a escribir la contraseña." data-confirm-action="Cerrar">
+        <button type="submit" class="btn btn--secondary btn--small" data-press{% if sesiones <= 1 %} disabled{% endif %}><span>Cerrar las demás</span></button>
+      </form>
+    </li>
+    {%- for s in sesiones_lista %}
+    <li class="ajustes-row" data-sesion>
+      <span class="ajustes-tile">{{ icon("smartphone" if s.device.startswith(("iPhone", "Android")) else "computer") }}</span>
+      <span class="flex flex-col min-w-0 flex-1">
+        <span class="font-body text-title-md text-on-surface truncate">{{ s.device }}{% if s.current %} · este navegador{% endif %}</span>
+        <span class="font-body text-label-sm text-on-surface-variant tabular-nums">Abierta {{ s.created_text }} · último uso {{ s.seen_text }}</span>
+      </span>
+      {%- if not s.current %}
+      <form method="post" action="/ajustes/seguridad/sesion/{{ s.id }}" class="shrink-0"
+            data-confirm="¿Cerrar esta sesión?" data-confirm-text="Ese navegador tendrá que volver a escribir la contraseña." data-confirm-action="Cerrar">
+        <button type="submit" class="btn btn--secondary btn--small" data-press><span>Cerrar</span></button>
+      </form>
+      {%- endif %}
+    </li>
+    {%- endfor %}
+    <li class="ajustes-row">
+      <span class="ajustes-tile">{{ icon("logout") }}</span>
+      <span class="flex flex-col min-w-0 flex-1">
+        <span class="font-body text-title-md text-on-surface truncate">Este navegador</span>
+        <span class="font-body text-label-sm text-on-surface-variant">Para volver a entrar hará falta la contraseña</span>
+      </span>
+      <form method="post" action="/salir" class="shrink-0" data-native>
+        <button type="submit" class="btn btn--secondary btn--small" data-press><span>Cerrar sesión</span></button>
+      </form>
+    </li>
+  </ul>
+</section>
+
+{# ───────── Acerca de ───────── #}
+<section aria-labelledby="aj-acerca" class="flex flex-col gap-gutter-sm pb-gutter-xl">
+  {{ section_title("Acerca de", id="aj-acerca") }}
+  <p class="font-body text-label-sm text-outline px-gutter-xs">Hucha · tu dinero, en tu ordenador.</p>
+</section>
+{% endblock %}

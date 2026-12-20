@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Hucha">
+  <!-- Fondo a sangre (sirve tambien como icono «maskable»: el dibujo cabe en el 60 % central) -->
+  <rect width="512" height="512" fill="#0E1511"/>
+  <circle cx="256" cy="256" r="168" fill="#16211B"/>
+  <!-- Ranura de la hucha -->
+  <rect x="176" y="150" width="160" height="26" rx="13" fill="#5AF0B3"/>
+  <!-- Moneda cayendo -->
+  <circle cx="256" cy="286" r="82" fill="#5AF0B3"/>
+  <circle cx="256" cy="286" r="56" fill="none" stroke="#003825" stroke-width="12"/>
+  <path d="M256 258v56M236 282l20-24 20 24" fill="none" stroke="#003825" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" transform="rotate(180 256 286)"/>
+</svg>

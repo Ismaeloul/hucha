@@ -1,0 +1,389 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, icon %}
+{% from "_asistente_tarjetas.html" import tarjetas %}
+{# Es la pestaña del centro de la barra inferior («Chat»): raíz de pestaña, con la barra a la vista.
+   El campo de escribir va pegado encima de la barra; con el teclado abierto la barra se esconde
+   (html.kb-open, app.js) y el campo baja hasta el teclado. #}
+{% set tab = "asistente" %}
+{% set title = "Pregunta a Hucha" %}
+{% set depth = 0 %}
+{% block view %}
+<style>
+  .asistente-top {
+    position: sticky; top: 0; z-index: 10;
+    background: linear-gradient(to bottom, rgb(var(--rgb-surface) / 0.97) 70%, rgb(var(--rgb-surface) / 0.85));
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--c-outline-variant);
+    padding-bottom: 8px;
+  }
+
+  .asistente-intro { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 32px 8px 8px; }
+  .asistente-intro-icono {
+    width: 64px; height: 64px; border-radius: 22px; display: grid; place-items: center;
+    color: var(--c-primary);
+    background: radial-gradient(circle at 30% 25%, rgb(var(--rgb-primary) / 0.28), rgb(var(--rgb-secondary-container) / 0.55));
+    border: 1px solid rgb(var(--rgb-primary) / 0.25);
+  }
+  .asistente-intro-icono .material-symbols-outlined { font-size: 30px; }
+  .asistente-intro ul { display: flex; flex-direction: column; gap: 6px; text-align: left; margin-top: 4px; }
+  .asistente-intro li { display: flex; gap: 8px; align-items: flex-start; }
+  .asistente-intro li .material-symbols-outlined { font-size: 18px; color: var(--c-primary); margin-top: 1px; }
+
+  .asistente-lista { display: flex; flex-direction: column; gap: 12px; list-style: none; margin: 0; padding: 8px 0 0; }
+  .asistente-msg { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
+  .asistente-msg--user { justify-content: flex-end; }
+  .asistente-avatar {
+    width: 28px; height: 28px; border-radius: 999px; flex: none; display: grid; place-items: center;
+    background: var(--c-secondary-container); color: var(--c-primary);
+  }
+  .asistente-avatar .material-symbols-outlined { font-size: 16px; }
+  .asistente-burbuja {
+    min-width: 0; padding: 10px 14px; border-radius: 20px;
+    font: 400 15px/22px var(--font-text); overflow-wrap: anywhere;
+  }
+  .asistente-msg--user .asistente-burbuja {
+    max-width: 85%; background: var(--c-secondary-container); color: var(--c-on-secondary-container);
+    border-bottom-right-radius: 6px; white-space: pre-wrap;
+  }
+  .asistente-msg--assistant .asistente-burbuja {
+    max-width: calc(100% - 44px); background: var(--c-surface); color: var(--c-on);
+    border: 1px solid var(--c-outline-variant); border-bottom-left-radius: 6px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .asistente-burbuja p { margin: 0; text-wrap: pretty; }
+  .asistente-burbuja ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .asistente-burbuja li { position: relative; padding-left: 14px; }
+  .asistente-burbuja li::before {
+    content: ""; position: absolute; left: 2px; top: 9px; width: 5px; height: 5px; border-radius: 999px; background: var(--c-primary);
+  }
+  .asistente-cifra { font-weight: 600; color: var(--c-on-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .asistente-aviso { font-size: 12px; line-height: 16px; color: var(--c-on-variant); }
+  .asistente-enlace { color: var(--c-primary); font-weight: 600; }
+  .asistente-msg--error .asistente-burbuja { border-color: rgb(var(--rgb-error) / 0.45); color: var(--c-error); }
+
+  /* Tarjetas: lo que el asistente propone guardar. Solo se guarda al pulsar el botón. */
+  .asistente-msg--tarjetas .asistente-burbuja { flex: 1; }
+  .asistente-tarjetas { display: flex; flex-direction: column; gap: 8px; }
+  .asistente-tarjeta {
+    display: flex; flex-direction: column; gap: 8px; padding: 12px;
+    border-radius: 14px; background: var(--c-surface-high); border: 1px solid var(--c-outline-variant);
+  }
+  .asistente-tarjeta[data-estado="pendiente"] { border-color: rgb(var(--rgb-primary) / 0.45); }
+  .asistente-tarjeta--borra[data-estado="pendiente"] { border-color: rgb(var(--rgb-error) / 0.45); }
+  .asistente-tarjeta-cabecera { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+  .asistente-tarjeta-icono { font-size: 20px; color: var(--c-primary); flex: none; margin-top: 1px; }
+  .asistente-tarjeta--borra .asistente-tarjeta-icono, .asistente-tarjeta[data-estado="fallida"] .asistente-tarjeta-icono { color: var(--c-error); }
+  .asistente-tarjeta[data-estado="cancelada"] .asistente-tarjeta-icono,
+  .asistente-tarjeta[data-estado="caducada"] .asistente-tarjeta-icono,
+  .asistente-tarjeta[data-estado="deshecha"] .asistente-tarjeta-icono { color: var(--c-on-variant); }
+  .asistente-tarjeta-titulo { margin: 0; font: 600 15px/22px var(--font-text); color: var(--c-on-strong); overflow-wrap: anywhere; }
+  .asistente-burbuja .asistente-tarjeta-lineas { gap: 2px; font-size: 14px; line-height: 20px; color: var(--c-on-variant); font-variant-numeric: tabular-nums; }
+  .asistente-burbuja .asistente-tarjeta-lineas li { padding-left: 0; }
+  .asistente-burbuja .asistente-tarjeta-lineas li::before { content: none; }
+  .asistente-tarjeta-botones, .asistente-tarjetas-todo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .asistente-tarjeta-botones form { display: flex; }
+  .asistente-tarjeta-estado { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 14px; line-height: 20px; color: var(--c-on-variant); }
+  .asistente-tarjeta-estado--ok > span { color: var(--c-primary); font-weight: 600; }
+  .asistente-tarjeta-deshacer { display: flex; margin-left: auto; }
+  .asistente-tarjeta-estado--aviso { color: var(--c-warning); }
+  .asistente-tarjeta-estado--error { color: var(--c-error); }
+  .asistente-tarjeta-nota { font-size: 12px; line-height: 16px; color: var(--c-on-variant); }
+
+  .asistente-escribiendo { display: inline-flex; gap: 5px; padding: 6px 2px; }
+  .asistente-escribiendo span {
+    width: 7px; height: 7px; border-radius: 999px; background: var(--c-on-variant);
+    animation: asistente-punto 1.1s ease-in-out infinite;
+  }
+  .asistente-escribiendo span:nth-child(2) { animation-delay: 0.15s; }
+  .asistente-escribiendo span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes asistente-punto { 0%, 70%, 100% { opacity: 0.3; transform: translateY(0); } 35% { opacity: 1; transform: translateY(-3px); } }
+
+  .asistente-entra { animation: asistente-entra 360ms var(--ease-spring) both; }
+  .asistente-msg--user.asistente-entra { transform-origin: bottom right; }
+  .asistente-msg--assistant.asistente-entra { transform-origin: bottom left; }
+  @keyframes asistente-entra { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: none; } }
+
+  .asistente-espacio { height: 150px; flex: none; }
+  /* El hueco de abajo lo pone .asistente-espacio (alto del campo de escribir); aquí solo la barra. */
+  #view.view { padding-bottom: calc(var(--nav-h) + var(--safe-b)); }
+  html.kb-open #view.view { padding-bottom: var(--safe-b); }
+
+  /* Los avisos salen por encima de la barra de escribir, no sobre el campo (el alto lo pone fit()). */
+  .toasts { bottom: calc(var(--nav-h) + var(--safe-b) + var(--asistente-composer-h, 112px) + 8px) !important; }
+  html.kb-open .toasts { bottom: calc(var(--asistente-composer-h, 124px) + 8px + var(--kb, 0px)) !important; }
+
+  .asistente-composer {
+    position: fixed; left: 0; right: 0; bottom: calc(var(--nav-h) + var(--safe-b)); z-index: 25;
+    background: rgb(var(--rgb-surface-container-lowest) / 0.92);
+    -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%);
+    border-top: 1px solid var(--c-outline-variant);
+  }
+  .asistente-composer-inner {
+    max-width: var(--app-w); margin-inline: auto;
+    padding: 8px calc(16px + var(--safe-r)) 8px calc(16px + var(--safe-l));
+  }
+  /* Teclado abierto: sin barra debajo, el campo se apoya en el teclado (o en el borde de la pantalla). */
+  html.kb-open .asistente-composer { bottom: var(--kb); }
+  html.kb-open .asistente-composer-inner { padding-bottom: calc(12px + var(--safe-b)); }
+  .asistente-form { display: flex; flex-direction: column; gap: 6px; }
+  .asistente-sugerencias { order: 1; }
+  .asistente-fila { order: 2; display: flex; align-items: center; gap: 8px; }
+  .asistente-campo {
+    flex: 1; min-width: 0; height: 48px; padding: 0 18px; border-radius: 999px;
+    background: var(--c-surface); border: 1px solid var(--c-outline-variant); color: var(--c-on);
+    font: 400 16px/22px var(--font-text);
+    transition: border-color 150ms ease-out;
+  }
+  .asistente-campo::placeholder { color: var(--c-outline); }
+  .asistente-campo:focus { border-color: var(--c-primary); }
+  .asistente-enviar {
+    width: 48px; height: 48px; border-radius: 999px; flex: none; display: grid; place-items: center;
+    background: var(--c-primary); color: var(--c-on-primary); border: 0; cursor: pointer;
+    transition: transform 120ms ease-out, opacity 150ms ease-out;
+  }
+  .asistente-enviar:active { transform: scale(0.92); }
+  .asistente-enviar[disabled] { opacity: 0.5; cursor: default; }
+  .asistente-form.is-busy .asistente-sugerencias .chip { opacity: 0.5; pointer-events: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .asistente-entra, .asistente-escribiendo span { animation: none; }
+  }
+</style>
+
+<div class="asistente-top bleed">
+  {% call page_header("Claude" if mode == "claude" else "Cálculo local", "Pregunta a Hucha") %}
+  <form method="post" action="/asistente/borrar" data-asistente-clear
+        data-confirm="¿Borrar la conversación?" data-confirm-text="Se borran todas las preguntas y respuestas. Tus datos no se tocan."
+        data-confirm-action="Borrar"{% if not messages %} hidden{% endif %}>
+    <button type="submit" class="icon-btn" aria-label="Borrar conversación" data-press>{{ icon("delete_sweep") }}</button>
+  </form>
+  {% endcall %}
+</div>
+
+<section class="flex flex-col" aria-label="Conversación">
+  {%- if not messages %}
+  <div class="asistente-intro" data-asistente-intro>
+    <div class="asistente-intro-icono">{{ icon("auto_awesome", fill=True) }}</div>
+    <h2 class="font-headline text-headline-md text-on-surface">Pregúntame por tu dinero</h2>
+    <p class="font-body text-body-md text-on-surface-variant">
+      {%- if mode == "claude" %}Claude te ayuda a ahorrar con tus cifras guardadas en Hucha (las cuentas las hace la app) y te prepara lo que le pidas apuntar o cambiar. Nada se guarda hasta que tú pulsas Guardar.
+      {%- else %}Calculo las respuestas aquí mismo con tus datos, sin salir a internet.{% endif -%}
+    </p>
+    <ul class="font-body text-body-md text-on-surface-variant">
+      <li>{{ icon("payments") }}<span>Lo que has gastado y en qué</span></li>
+      <li>{{ icon("savings") }}<span>Tu ahorro y lo que te deben</span></li>
+      <li>{{ icon("event_upcoming") }}<span>Los cobros que faltan este mes</span></li>
+      <li>{{ icon("shopping_bag") }}<span>Si te cabe una compra: «¿me puedo permitir unas zapatillas de 90 euros?»</span></li>
+      {%- if mode == "claude" %}
+      <li>{{ icon("tune") }}<span>Cómo repartir la nómina y qué te conviene este mes</span></li>
+      {%- endif %}
+      {%- if mode == "claude" %}
+      <li>{{ icon("edit_note") }}<span>Apuntar un gasto, una suscripción o una compra a plazos</span></li>
+      {%- endif %}
+    </ul>
+  </div>
+  {%- endif %}
+
+  <ol class="asistente-lista" role="log" aria-live="polite" aria-label="Mensajes" data-asistente-lista>
+    {%- for m in messages %}
+    {%- if m.role == "assistant" %}
+    <li class="asistente-msg asistente-msg--assistant{% if m.cards %} asistente-msg--tarjetas{% endif %}">
+      <span class="asistente-avatar" aria-hidden="true">{{ icon("auto_awesome", fill=True) }}</span>
+      <div class="asistente-burbuja"><span class="visually-hidden">Hucha: </span>{{ m.html }}
+        {%- if m.cards %}{{ tarjetas(m.cards, m.save_all) }}{% endif -%}
+      </div>
+    </li>
+    {%- else %}
+    <li class="asistente-msg asistente-msg--user">
+      <div class="asistente-burbuja"><span class="visually-hidden">Tú: </span>{{ m.content }}</div>
+    </li>
+    {%- endif %}
+    {%- endfor %}
+  </ol>
+  <div id="final" class="asistente-espacio" aria-hidden="true" data-asistente-espacio></div>
+</section>
+
+<div class="asistente-composer" data-asistente-composer>
+  <div class="asistente-composer-inner">
+    <form method="post" action="/asistente/preguntar" class="asistente-form" data-asistente-form>
+      {#- La fila del campo va primero en el HTML: Intro sin JavaScript envía el texto, no la primera sugerencia #}
+      <div class="asistente-fila">
+        {%- set fid = uid("pregunta") %}
+        <label for="{{ fid }}" class="visually-hidden">Escribe tu pregunta</label>
+        <input id="{{ fid }}" name="pregunta" type="text" class="asistente-campo" maxlength="{{ max_len }}"
+               autocomplete="off" enterkeyhint="send" placeholder="{{ 'Pregunta o pídeme que apunte algo' if mode == 'claude' else 'Pregunta lo que quieras' }}">
+        <button type="submit" class="asistente-enviar" aria-label="Enviar pregunta" data-asistente-enviar>{{ icon("arrow_upward") }}</button>
+      </div>
+      <div class="chips no-scrollbar asistente-sugerencias" role="group" aria-label="Sugerencias">
+        {%- for s in sugerencias %}
+        <button type="submit" name="sugerencia" value="{{ s }}" class="chip">{{ s }}</button>
+        {%- endfor %}
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  const root = Hucha.root();
+  const form = root.querySelector('[data-asistente-form]');
+  if (!form) return;
+  const lista = root.querySelector('[data-asistente-lista]');
+  const input = form.querySelector('input[name="pregunta"]');
+  const enviar = form.querySelector('[data-asistente-enviar]');
+  const composer = root.querySelector('[data-asistente-composer]');
+  const espacio = root.querySelector('[data-asistente-espacio]');
+  const borrar = root.querySelector('[data-asistente-clear]');
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let busy = false;
+
+  function toBottom(smooth) {
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth && !reduce ? 'smooth' : 'auto' });
+  }
+  function fit() {
+    if (composer && espacio) espacio.style.height = (composer.offsetHeight + 16) + 'px';
+    if (composer && composer.offsetHeight) {
+      document.documentElement.style.setProperty('--asistente-composer-h', composer.offsetHeight + 'px');
+    }
+  }
+  fit();
+  let ro = null;
+  if (window.ResizeObserver && composer) { ro = new ResizeObserver(fit); ro.observe(composer); }
+  // Tras pulsar un botón de una tarjeta la pantalla se repinta en el sitio: no se salta al final.
+  const quieto = document.documentElement.hasAttribute('data-asistente-quieto');
+  document.documentElement.removeAttribute('data-asistente-quieto');
+  function onView(ev) {
+    if (ev.detail && ev.detail.root && ev.detail.root.contains(form)) { fit(); if (!quieto) toBottom(false); }
+  }
+  function onAccion(ev) {
+    if (ev.target && ev.target.closest && ev.target.closest('[data-asistente-accion]')) {
+      document.documentElement.setAttribute('data-asistente-quieto', '');
+    }
+  }
+  root.addEventListener('submit', onAccion, true);
+  document.addEventListener('hucha:view', onView);
+  const vv = window.visualViewport;
+  function onKeyboard() { if (document.activeElement === input) toBottom(false); }
+  if (vv) vv.addEventListener('resize', onKeyboard);
+  if (!quieto) requestAnimationFrame(function () { toBottom(false); });
+  Hucha.onLeave(function () {
+    root.removeEventListener('submit', onAccion, true);
+    document.removeEventListener('hucha:view', onView);
+    if (ro) ro.disconnect();
+    if (vv) vv.removeEventListener('resize', onKeyboard);
+    document.documentElement.style.removeProperty('--asistente-composer-h');
+  });
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text) n.textContent = text;
+    return n;
+  }
+  function avatar() {
+    const a = el('span', 'asistente-avatar');
+    a.setAttribute('aria-hidden', 'true');
+    const i = el('span', 'material-symbols-outlined', 'auto_awesome');
+    i.style.fontVariationSettings = "'FILL' 1";
+    a.appendChild(i);
+    return a;
+  }
+  function userBubble(text) {
+    const li = el('li', 'asistente-msg asistente-msg--user asistente-entra');
+    const b = el('div', 'asistente-burbuja');
+    b.appendChild(el('span', 'visually-hidden', 'Tú: '));
+    b.appendChild(document.createTextNode(text));
+    li.appendChild(b);
+    return li;
+  }
+  function assistantBubble(html, cards) {
+    const li = el('li', 'asistente-msg asistente-msg--assistant asistente-entra' + (cards ? ' asistente-msg--tarjetas' : ''));
+    li.appendChild(avatar());
+    const b = el('div', 'asistente-burbuja');
+    // HTML ya escapado en el servidor (assistant.to_html y _asistente_tarjetas.html)
+    b.innerHTML = html + (cards || '');
+    b.insertBefore(el('span', 'visually-hidden', 'Hucha: '), b.firstChild);
+    li.appendChild(b);
+    return li;
+  }
+  function errorBubble(text) {
+    const li = el('li', 'asistente-msg asistente-msg--assistant asistente-msg--error asistente-entra');
+    li.setAttribute('data-asistente-error', '');
+    li.appendChild(avatar());
+    const b = el('div', 'asistente-burbuja');
+    b.appendChild(el('span', 'visually-hidden', 'Hucha: '));
+    b.appendChild(el('p', '', text));
+    li.appendChild(b);
+    return li;
+  }
+  function typingBubble() {
+    const li = el('li', 'asistente-msg asistente-msg--assistant asistente-entra');
+    li.appendChild(avatar());
+    const b = el('div', 'asistente-burbuja');
+    const dots = el('span', 'asistente-escribiendo');
+    dots.setAttribute('aria-hidden', 'true');
+    dots.append(el('span'), el('span'), el('span'));
+    b.appendChild(dots);
+    b.appendChild(el('span', 'visually-hidden', 'Hucha está pensando'));
+    li.appendChild(b);
+    return li;
+  }
+  function setBusy(on) {
+    busy = on;
+    form.classList.toggle('is-busy', on);
+    enviar.disabled = on;
+  }
+
+  async function send(text, fromChip) {
+    setBusy(true);
+    const intro = root.querySelector('[data-asistente-intro]');
+    if (intro) intro.remove();
+    lista.querySelectorAll('[data-asistente-error]').forEach(function (n) { n.remove(); });
+    const mine = userBubble(text);
+    lista.appendChild(mine);
+    if (!fromChip) input.value = '';
+    const typing = typingBubble();
+    lista.appendChild(typing);
+    toBottom(true);
+    const body = new FormData();
+    body.append('pregunta', text);
+    try {
+      const r = await fetch(form.action, {
+        method: 'POST', body: body, credentials: 'same-origin',
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'Hucha' }
+      });
+      if (Hucha.loginNeeded && Hucha.loginNeeded(r)) return;      // sesión caducada: se va a /entrar
+      const data = await r.json().catch(function () { return null; });
+      if (!r.ok || !data || typeof data.html !== 'string') {
+        throw new Error((data && data.error) || 'No se ha podido enviar. Inténtalo de nuevo.');
+      }
+      typing.remove();
+      lista.appendChild(assistantBubble(data.html, typeof data.tarjetas === 'string' ? data.tarjetas : ''));
+      if (borrar) borrar.hidden = false;
+      toBottom(true);
+    } catch (err) {
+      typing.remove();
+      mine.remove();
+      if (!fromChip && !input.value) input.value = text;
+      if (form.isConnected) {
+        const msg = err && err.message && !/fetch|network|load/i.test(err.message) ? err.message
+          : 'Sin conexión: no se ha podido enviar. Tu mensaje sigue en el campo de abajo.';
+        lista.appendChild(errorBubble(msg));           // el error se ve en la conversación
+        toBottom(true);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();                      // el armazón no toca este formulario
+    if (busy) return;
+    const chip = ev.submitter && ev.submitter.name === 'sugerencia' ? ev.submitter : null;
+    const text = (chip ? chip.value : input.value).trim();
+    if (!text) { input.focus(); return; }
+    send(text, !!chip);
+  });
+})();
+</script>
+{% endblock %}

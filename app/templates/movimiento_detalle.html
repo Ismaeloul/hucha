@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, card, badge, icon, chip_group, chip, primary_button, secondary_button %}
+{% set tab = "" %}
+{% set title = t.title %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{{ sheet_header(t.title, t.kind_label, back_href=back_href|default("/movimientos")) }}
+
+{# ───── Recién cambiado el tipo: ¿lo mismo con los demás movimientos de esa otra parte? ─────
+     El cambio de ESTE ya está guardado. El nombre solo se pinta aquí (nunca en una URL). #}
+{%- if offer %}
+<section class="bg-secondary-container rounded-lg px-gutter-md py-gutter-md flex flex-col gap-gutter-md" data-aprender>
+  <p class="font-body text-body-md text-on-secondary-container flex items-start gap-gutter-sm">
+    {{ icon("check_circle", class="text-primary shrink-0 mt-[1px]") }}
+    <span class="min-w-0 break-words">
+      <strong class="font-semibold">Guardado.</strong>
+      {% if offer.count == 1 -%}
+      ¿Hacer lo mismo con el otro movimiento de «{{ offer.label }}»?
+      {%- elif offer.count > 1 -%}
+      ¿Hacer lo mismo con los otros {{ offer.count }} movimientos de «{{ offer.label }}»?
+      {%- else -%}
+      ¿Hacer lo mismo con los próximos movimientos de «{{ offer.label }}»?
+      {%- endif %}
+    </span>
+  </p>
+  <p class="font-body text-label-lg text-on-secondary-container">
+    {%- if offer.count == 1 %}Pasará a ser {{ offer.text }}, y los que lleguen a partir de ahora también.
+    {%- elif offer.count %}Pasarán a ser {{ offer.text_plural }}, y los que lleguen a partir de ahora también.
+    {%- else %}Cuando el banco traiga otro, entrará ya como {{ offer.text }}.{% endif %}
+    No se tocan los que hayas cambiado tú uno a uno. Se puede deshacer desde cualquiera de ellos.
+  </p>
+  <div class="flex flex-col gap-gutter-sm">
+    <form method="post" action="/movimientos/{{ t.id }}/aprender{{ volver_q }}">
+      <input type="hidden" name="otros" value="1">
+      {{ primary_button("Sí, " ~ ("y los próximos" if not offer.count else ("cambiar también ese" if offer.count == 1 else "cambiar los " ~ offer.count)), icon="done_all") }}
+    </form>
+    <form method="post" action="/movimientos/{{ t.id }}/aprender{{ volver_q }}">
+      <input type="hidden" name="otros" value="0">
+      {{ secondary_button("No, solo este", type="submit") }}
+    </form>
+  </div>
+  {#- El cambio ya está guardado aunque no se conteste: si la hoja se cierra sin responder (la X,
+      el fondo, Atrás), la pantalla de debajo se repinta y se dice que se guardó. Solo en la hoja. #}
+  <script>(function () {
+    const root = Hucha.root();
+    if (root.id === "view") return;
+    let answered = false;
+    root.querySelectorAll("[data-aprender] form").forEach(function (form) {
+      form.addEventListener("submit", function () { answered = true; });
+    });
+    Hucha.onLeave(function () {
+      if (answered) return;
+      Hucha.toast("Cambios guardados");
+      Hucha.refresh();
+    });
+  })();</script>
+</section>
+{%- endif %}
+
+{# ───── Ficha ───── #}
+{% call card(pad="md") %}
+  <div class="flex items-center gap-gutter-md min-w-0">
+    <div class="w-12 h-12 rounded-lg bg-surface-container-high flex items-center justify-center shrink-0"
+         {%- if t.category_key and not t.is_transfer %} style="color: {{ t.category_key|cat_color }}"{% endif %}>
+      <span class="material-symbols-outlined {{ 'text-outline' if t.is_transfer else ('' if t.category_key else 'text-on-surface-variant') }}" aria-hidden="true">{{ t.icon }}</span>
+    </div>
+    <div class="flex flex-col min-w-0">
+      <p class="font-headline text-display-lg-mobile tabular-nums truncate {{ 'text-on-surface-variant' if t.is_transfer else ('text-primary' if t.amount_cents > 0 else 'text-on-surface') }}">
+        {%- if t.is_transfer %}{{ t.amount_cents|abs|eur }}{% else %}{{ t.amount_cents|eur_signed }}{% endif -%}
+      </p>
+      <span class="font-body text-label-lg text-on-surface-variant">{{ t.day|fecha_larga|capitalize }}{% if t.day.year != today.year %} de {{ t.day.year }}{% endif %}</span>
+    </div>
+  </div>
+
+  <dl class="flex flex-col divide-y divide-outline-variant border-t border-outline-variant">
+    {%- if t.is_transfer %}
+    <div class="flex items-center justify-between gap-gutter-md py-gutter-sm min-w-0">
+      <dt class="font-body text-label-lg text-on-surface-variant shrink-0">Traspaso</dt>
+      <dd class="font-body text-body-md text-on-surface truncate">{{ t.transfer_label }}</dd>
+    </div>
+    <div class="flex items-center justify-between gap-gutter-md py-gutter-sm">
+      <dt class="font-body text-label-lg text-on-surface-variant">¿Cuenta como gasto?</dt>
+      <dd class="font-body text-body-md text-on-surface">No, es tu dinero</dd>
+    </div>
+    {%- else %}
+    <div class="flex items-center justify-between gap-gutter-md py-gutter-sm min-w-0">
+      <dt class="font-body text-label-lg text-on-surface-variant shrink-0">Cuenta</dt>
+      <dd class="font-body text-body-md text-on-surface truncate">{{ t.account_name }}</dd>
+    </div>
+    {%- if t.kind in ("gasto", "reembolso") %}
+    <div class="flex items-center justify-between gap-gutter-md py-gutter-sm min-w-0">
+      <dt class="font-body text-label-lg text-on-surface-variant shrink-0">Categoría</dt>
+      <dd class="flex flex-col items-end min-w-0">
+        <span class="font-body text-body-md text-on-surface truncate max-w-full">{{ t.category_name or "Sin categoría" }}</span>
+        {%- if source_label %}<span class="font-body text-label-sm text-on-surface-variant text-right">{{ source_label }}</span>{% endif %}
+      </dd>
+    </div>
+    {%- endif %}
+    {%- endif %}
+    {%- if t.salary_phrase %}
+    <div class="flex items-center justify-between gap-gutter-md py-gutter-sm min-w-0" data-nomina>
+      <dt class="shrink-0">{{ badge("Nómina", "mint") }}</dt>
+      <dd class="font-body text-body-md text-on-surface text-right break-words min-w-0">Es tu nómina (coincide con «{{ t.salary_phrase }}»)</dd>
+    </div>
+    {%- endif %}
+    {%- if t.pending %}
+    <div class="flex items-center justify-between gap-gutter-md py-gutter-sm">
+      <dt class="font-body text-label-lg text-on-surface-variant">Estado</dt>
+      <dd>{{ badge("Pendiente", "warning") }}</dd>
+    </div>
+    <p class="font-body text-label-sm text-on-surface-variant py-gutter-sm">El banco aún no lo ha asentado: no cuenta en los totales hasta entonces y puede cambiar o desaparecer.</p>
+    {%- endif %}
+    {%- if raw_text %}
+    <div class="flex flex-col gap-gutter-xs py-gutter-sm min-w-0">
+      <dt class="font-body text-label-lg text-on-surface-variant">Texto del banco</dt>
+      <dd class="font-body text-body-md text-on-surface break-words">{{ raw_text }}</dd>
+    </div>
+    {%- endif %}
+    {%- if t.note %}
+    <div class="flex flex-col gap-gutter-xs py-gutter-sm min-w-0">
+      <dt class="font-body text-label-lg text-on-surface-variant">Nota</dt>
+      <dd class="font-body text-body-md text-on-surface break-words">{{ t.note }}</dd>
+    </div>
+    {%- endif %}
+  </dl>
+{% endcall %}
+
+{# ───── Enlazado a una retirada del ahorro ───── #}
+{%- if t.withdrawal_id %}
+<div class="bg-secondary-container rounded-lg px-gutter-md py-gutter-md flex flex-col gap-gutter-sm">
+  <p class="font-body text-body-md text-on-secondary-container flex items-start gap-gutter-sm">
+    {{ icon("savings", class="text-primary shrink-0 mt-[1px]") }}
+    <span class="min-w-0">
+      {%- if t.withdrawal_link == "retirada" %}Este traspaso es una retirada del ahorro{% else %}Este dinero es la devolución de una retirada del ahorro{% endif %}
+      {%- if withdrawal and withdrawal.reason %}: <strong class="font-semibold break-words">{{ withdrawal.reason }}</strong>{% endif %}.
+      {%- if withdrawal %} {{ withdrawal.status_label }}.{% endif %}
+      El tipo{% if t.withdrawal_link == "retirada" %} y las cuentas{% endif %} se cambian desde la retirada.
+    </span>
+  </p>
+  <a href="/ahorro/retirada/{{ t.withdrawal_id }}" data-sheet class="btn btn--secondary btn--small self-start" data-press>
+    {{ icon("open_in_new") }}<span>Ver la retirada</span>
+  </a>
+</div>
+{%- endif %}
+
+{# ───── Lo que Hucha recuerda para los movimientos de esta otra parte ───── #}
+{%- if learned %}
+<section class="bg-surface-container rounded-lg border border-outline-variant px-gutter-md py-gutter-md flex flex-col gap-gutter-sm" data-aprendido>
+  <p class="font-body text-body-md text-on-surface flex items-start gap-gutter-sm">
+    {{ icon("school", class="text-primary shrink-0 mt-[1px]") }}
+    <span class="min-w-0 break-words">Hucha recuerda que los movimientos de «{{ learned.label }}» son <strong class="font-semibold">{{ learned.text_plural }}</strong>: los que traiga el banco entrarán así.</span>
+  </p>
+  <form method="post" action="/movimientos/{{ t.id }}/aprender/deshacer{{ volver_q }}"
+        data-confirm="¿Deshacer esta decisión?"
+        data-confirm-text="{% if learned.changed %}{{ 'El movimiento que cambió vuelve' if learned.changed == 1 else 'Los ' ~ learned.changed ~ ' movimientos que cambió vuelven' }} a como estaba{{ '' if learned.changed == 1 else 'n' }}, salvo lo que hayas tocado tú después. {% endif %}Hucha dejará de aplicarla a los que lleguen."
+        data-confirm-action="Deshacer" data-confirm-tone="neutral">
+    <button type="submit" class="btn btn--secondary btn--small self-start" data-press>{{ icon("undo") }}<span>Deshacer</span></button>
+  </form>
+</section>
+{%- endif %}
+
+{# ───── No contar en los totales (dinero que solo pasa por la cuenta) ───── #}
+{%- if not t.pending and not t.withdrawal_id and not offer %}
+{%- if t.kind in ("gasto", "ingreso", "reembolso") %}
+<form method="post" action="/movimientos/{{ t.id }}/contar{{ volver_q }}" class="flex flex-col gap-gutter-xs" data-no-contar>
+  <input type="hidden" name="contar" value="0">
+  <button type="submit" class="btn btn--secondary self-start" data-press>{{ icon("visibility_off") }}<span>No contar en mis totales</span></button>
+  <p class="font-body text-label-sm text-on-surface-variant">Para dinero que solo pasa por tu cuenta (una fianza, algo que adelantas y te devuelven). Sigue en la lista, pero no suma como {{ "gasto" if t.kind == "gasto" else "ingreso" }}. El saldo no cambia.</p>
+</form>
+{%- elif t.kind == "traspaso" and not t.counterpart_key %}
+<form method="post" action="/movimientos/{{ t.id }}/contar{{ volver_q }}" class="flex flex-col gap-gutter-xs" data-contar>
+  <input type="hidden" name="contar" value="1">
+  <button type="submit" class="btn btn--secondary self-start" data-press>{{ icon("visibility") }}<span>Contar como {{ "gasto" if t.amount_cents < 0 else "ingreso" }}</span></button>
+  <p class="font-body text-label-sm text-on-surface-variant">Ahora no cuenta en tus totales. Pulsa si en realidad es un {{ "gasto" if t.amount_cents < 0 else "ingreso" }}.</p>
+</form>
+{%- endif %}
+{%- endif %}
+
+{# ───── Cambiar la categoría al momento ───── #}
+{%- if t.kind in ("gasto", "reembolso") %}
+<form method="post" action="/movimientos/{{ t.id }}/categoria{{ volver_q }}" class="flex flex-col gap-gutter-sm">
+  <fieldset class="flex flex-col gap-gutter-sm min-w-0">
+    <legend class="font-body text-title-md text-on-surface pb-gutter-xs">Cambiar categoría</legend>
+    {%- if cat_error %}{{ alert(cat_error) }}{% endif %}
+    {% call chip_group(wrap=True) %}
+      {%- for c in cats %}
+      {{ chip(c.name, name="category", value=c.key, active=t.category_key == c.key, icon=c.icon, attrs="data-autosubmit") }}
+      {%- endfor %}
+      {{ chip("Sin categoría", name="category", value="", active=not t.category_key, icon="help_outline", attrs="data-autosubmit") }}
+    {% endcall %}
+  </fieldset>
+  <noscript><button type="submit" class="btn btn--secondary btn--small">Cambiar categoría</button></noscript>
+</form>
+{%- endif %}
+
+{# ───── Atajos ───── #}
+<div class="flex flex-wrap gap-gutter-sm">
+  {%- if t.category_key and t.kind in ("gasto", "reembolso") %}
+  <a href="/movimientos?categoria={{ t.category_key|urlencode }}" class="chip" data-press>{{ icon("filter_list") }}<span>Todo en {{ t.category_name }}</span></a>
+  {%- endif %}
+  {%- if t.description %}
+  <a href="/movimientos?q={{ t.description[:60]|urlencode }}" class="chip max-w-full" data-press>{{ icon("search") }}<span class="truncate min-w-0">Más de «{{ t.description[:40] }}»</span></a>
+  {%- endif %}
+  {%- if not t.is_transfer and t.account_key in ("revolut", "swile", "boursobank", "lep", "livret_a") %}
+  <a href="/movimientos?cuenta={{ t.account_key }}" class="chip" data-press>{{ icon("account_balance_wallet") }}<span>Ver {{ t.account_name }}</span></a>
+  {%- endif %}
+</div>
+
+{# ───── Editar (un pendiente del banco no se edita: el banco lo sustituye en cada sincronización) ───── #}
+{%- if t.pending %}
+{%- if error %}{{ alert(error) }}{% endif %}
+{%- else %}
+<details class="movimiento-editar bg-surface-container rounded-xl border border-outline-variant"{% if editing %} open{% endif %}>
+  <summary class="flex items-center justify-between gap-gutter-md min-h-[56px] px-gutter-lg cursor-pointer list-none">
+    <span class="flex items-center gap-gutter-sm font-body text-title-md text-on-surface">{{ icon("edit") }}Editar movimiento</span>
+    <span class="material-symbols-outlined text-on-surface-variant movimiento-editar-flecha" aria-hidden="true">expand_more</span>
+  </summary>
+  <div class="px-gutter-md pb-gutter-lg flex flex-col gap-gutter-lg">
+    {%- if error %}{{ alert(error) }}{% endif %}
+    <form method="post" action="/movimientos/{{ t.id }}{{ volver_q }}" class="flex flex-col gap-gutter-lg">
+      {% include "movimiento_campos.html" %}
+      {{ primary_button("Guardar cambios", icon="check", attrs="data-mov-submit") }}
+    </form>
+  </div>
+</details>
+{%- endif %}
+
+<form method="post" action="/movimientos/{{ t.id }}/eliminar{{ volver_q }}"
+      data-confirm="¿Eliminar este movimiento?"
+      data-confirm-text="{% if t.withdrawal_link == 'retirada' %}También se borrará la retirada del ahorro. Lo que ya te hayan devuelto se queda como reembolso.{% elif t.withdrawal_link == 'reembolso' %}Se descontará de lo que te han devuelto de la retirada.{% else %}Los saldos de tus cuentas se recalculan. No se puede deshacer.{% endif %}"
+      data-confirm-action="Eliminar">
+  {{ secondary_button("Eliminar movimiento", icon="delete", type="submit", danger=True) }}
+</form>
+
+<style>
+  .movimiento-editar > summary::-webkit-details-marker { display: none; }
+  .movimiento-editar > summary { border-radius: inherit; }
+  .movimiento-editar > summary:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+  .movimiento-editar-flecha { transition: transform 200ms ease-out; }
+  .movimiento-editar[open] .movimiento-editar-flecha { transform: rotate(180deg); }
+  .movimiento-editar[open] > div { animation: movimiento-abre 220ms ease-out both; }
+  @keyframes movimiento-abre { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .movimiento-editar[open] > div { animation: none; } .movimiento-editar-flecha { transition: none; } }
+</style>
+{% endblock %}

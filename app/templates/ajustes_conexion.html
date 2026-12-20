@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% from "_ui.html" import sheet_header, alert, badge, field, toggle, primary_button, icon %}
+{% from "banco_acciones.html" import bank_status, bank_actions %}
+{% set tab = "" %}
+{% set title = nombres[key] %}
+{% set depth = 1 %}
+{% set chrome = "none" %}
+{% block view %}
+{# Cuentas de esta hoja cuyo saldo fija el banco (del_banco, por nombre) y las que siguen a mano (a_mano, por clave) #}
+{%- set grupo = {"boursobank": ["boursobank", "lep", "livret_a"], "revolut": ["revolut"], "swile": ["swile"]}[key] %}
+{%- set a_mano = [] %}{% set del_banco = [] %}
+{%- for k in grupo %}{% if cuentas[k].saldo_banco %}{% set _ = del_banco.append(nombres[k]) %}{% else %}{% set _ = a_mano.append(k) %}{% endif %}{% endfor %}
+{{ sheet_header(nombres[key], "Cuenta y conexión", back_href="/ajustes") }}
+
+{# Estado real, sin adornos #}
+<div class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-sm">
+  <div class="flex items-center justify-between gap-gutter-md">
+    <span class="font-body text-label-lg text-on-surface-variant">Estado</span>
+    {{ badge(acc.estado, acc.estado_tono) }}
+  </div>
+  <p class="font-headline text-display-lg-mobile text-on-surface tabular-nums">{{ acc.balance_cents|eur }}</p>
+  <span class="font-body text-label-sm text-on-surface-variant tabular-nums">{{ acc.actualizado }}</span>
+  {%- if key == "boursobank" %}
+  <div class="grid grid-cols-2 gap-gutter-sm pt-gutter-xs">
+    {%- for k in ("lep", "livret_a") %}
+    <div class="bg-surface-container-low rounded-lg border border-outline-variant px-gutter-md py-gutter-sm flex flex-col min-w-0">
+      <span class="font-body text-label-sm text-on-surface-variant truncate">{{ nombres[k] }}{{ " · del banco" if cuentas[k].saldo_banco else (" · saldo a mano" if cuentas[k].fed else " · a mano") }}</span>
+      <span class="font-body text-title-md text-on-surface tabular-nums truncate">{{ cuentas[k].balance_cents|eur }}</span>
+    </div>
+    {%- endfor %}
+  </div>
+  {%- endif %}
+</div>
+
+{%- if banco %}
+<section class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-md" aria-labelledby="aj-auto">
+  <h2 id="aj-auto" class="font-body text-title-md text-on-surface">Conexión con el banco</h2>
+  {{ bank_status(banco) }}
+  {%- if not banco.connected %}
+  <p class="font-body text-label-sm text-on-surface-variant flex items-start gap-gutter-xs">
+    <span class="material-symbols-outlined text-[16px] text-primary shrink-0" aria-hidden="true">verified_user</span>
+    <span>Va a través de Enable Banking, en modo de solo lectura: saldo y movimientos, nunca mover dinero. Tu contraseña del banco la escribes solo en la web de {{ nombres[key] }}.</span>
+  </p>
+  {%- endif %}
+  {{ bank_actions(banco, eb_configured, demo) }}
+  {%- if banco.connected %}
+  <a href="/banco/informe/{{ key }}" class="text-link font-body text-label-lg text-primary self-start">Ver la última importación</a>
+  {%- endif %}
+</section>
+{%- else %}
+<section class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-sm" aria-labelledby="aj-swile">
+  <div class="flex items-center justify-between gap-gutter-md">
+    <h2 id="aj-swile" class="font-body text-title-md text-on-surface">Conexión con Swile</h2>
+    {{ badge(acc.swile.label, acc.swile.tone) }}
+  </div>
+  {%- if acc.swile.state == "conectada" %}
+  <p class="font-body text-body-md text-on-surface-variant">
+    {% if acc.swile.last_sync_text %}Última sincronización: {{ acc.swile.last_sync_text }}.{% else %}Todavía no se ha sincronizado.{% endif %}
+    Hucha lee el saldo y los movimientos de Swile; no puede pagar ni cambiar nada. No es una conexión oficial y puede dejar de funcionar.
+  </p>
+  {%- if acc.swile.last_error %}{{ alert("El último intento falló: " ~ acc.swile.last_error, "warning") }}{% endif %}
+  {%- elif acc.swile.state == "caducada" %}
+  {{ alert("La sesión de Swile ha caducado: su saldo y sus movimientos ya no se actualizan solos. Mientras tanto se lleva a mano.", "warning") }}
+  {%- elif acc.swile.state == "error" %}
+  {{ alert("La última sincronización con Swile falló" ~ (": " ~ acc.swile.last_error if acc.swile.last_error else ".") ~ " Mientras tanto se lleva a mano.", "warning") }}
+  {%- else %}
+  <p class="font-body text-body-md text-on-surface-variant">
+    Ahora se lleva a mano: pon aquí el saldo que ves en la app de Swile y cuánto te recargan cada mes; es solo para comida. También puedes conectarlo para que el saldo y los movimientos lleguen solos (solo lectura, y no es una conexión oficial de Swile).
+  </p>
+  {%- endif %}
+  <a href="/swile" class="btn {{ 'btn--secondary' if acc.swile.state == 'conectada' else 'btn--primary' }} w-full" data-press>{{ icon("link") }}<span>{{ "Ver la conexión con Swile" if acc.swile.state == "conectada" else ("Volver a conectar Swile" if acc.swile.connected else "Conectar Swile") }}</span></a>
+</section>
+{%- endif %}
+
+{%- if error %}{{ alert(error) }}{% endif %}
+
+{%- if del_banco %}
+{{ alert("El saldo de " ~ del_banco|join(", ") ~ " lo fija " ~ ("Swile" if key == "swile" else "el banco") ~ ": lo que pongas a mano se sobrescribe en la siguiente sincronización, así que aquí no se edita.", "neutral") }}
+{%- endif %}
+
+{%- for k in grupo if cuentas[k].fed and not cuentas[k].saldo_banco %}
+{{ alert("El banco manda los movimientos de " ~ nombres[k] ~ " pero no su saldo: el saldo que ves es el que pusiste tú. Actualízalo aquí cuando cambie.", "warning") }}
+{%- endfor %}
+
+{%- if a_mano or key == "swile" or (banco and not banco.connected) %}
+<form method="post" action="/ajustes/conexion/{{ key }}" class="flex flex-col gap-gutter-lg">
+  <section class="bg-surface-container rounded-xl border border-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+    <h2 class="font-body text-title-md text-on-surface">{{ ("Saldo y recarga" if "swile" in a_mano else "Recarga") if key == "swile" else ("Saldos que llevas a mano" if banco and banco.connected else "A mano") }}</h2>
+    {%- if key == "boursobank" %}
+    {%- if "boursobank" in a_mano %}
+    {{ field("Saldo de la cuenta corriente", "boursobank", form.boursobank, inputmode="decimal", suffix="€", placeholder="0,00",
+             hint="Lo que ves ahora en la app de Boursobank.", attrs='autocomplete="off"') }}
+    {%- endif %}
+    {%- if "lep" in a_mano or "livret_a" in a_mano %}
+    <div class="grid grid-cols-2 gap-gutter-sm">
+      {%- if "lep" in a_mano %}{{ field("LEP", "lep", form.lep, inputmode="decimal", suffix="€", placeholder="0,00", attrs='autocomplete="off"') }}{% endif %}
+      {%- if "livret_a" in a_mano %}{{ field("Livret A", "livret_a", form.livret_a, inputmode="decimal", suffix="€", placeholder="0,00", attrs='autocomplete="off"') }}{% endif %}
+    </div>
+    {%- endif %}
+    {%- elif key == "revolut" %}
+    {{ field("Saldo de Revolut", "revolut", form.revolut, inputmode="decimal", suffix="€", placeholder="0,00",
+             hint="Lo que tienes ahora en Revolut. Lo que gastas lo apuntas en Movimientos.", attrs='autocomplete="off"') }}
+    {%- else %}
+    {%- if "swile" in a_mano %}
+    {{ field("Saldo de Swile", "swile", form.swile, inputmode="decimal", suffix="€", placeholder="0,00", attrs='autocomplete="off"') }}
+    {%- endif %}
+    {{ field("Recarga cada mes", "allowance", form.allowance, inputmode="decimal", suffix="€", placeholder="240,00", required=True,
+             hint="Lo que te pone la empresa en Swile al mes.", attrs='autocomplete="off"') }}
+    {%- endif %}
+
+    {%- if banco and not banco.connected %}
+    <div class="pt-gutter-sm border-t border-outline-variant">
+      {{ toggle("Lo llevo a mano", "manual", form.manual,
+                hint="Así sale como «Manual». Si lo quitas, queda «Sin conectar» hasta que conectes el banco.") }}
+    </div>
+    {%- endif %}
+  </section>
+
+  {{ primary_button("Guardar", icon="check") }}
+</form>
+<p class="font-body text-label-sm text-outline text-center pb-gutter-md">Poner el saldo no crea ningún movimiento.</p>
+{%- endif %}
+{% endblock %}
