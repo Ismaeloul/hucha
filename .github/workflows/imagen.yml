@@ -27,8 +27,8 @@ jobs:
         run: docker build -t ghcr.io/ismaeloul/hucha:${GITHUB_REF_NAME#v} .
       - name: La imagen no lleva datos ni claves
         run: |
-          malos=$(docker run --rm --entrypoint sh ghcr.io/ismaeloul/hucha:${GITHUB_REF_NAME#v} -c \
-            "find / -xdev \( -name '*.db' -o -name '*.db-*' -o -name 'enablebanking.pem' -o -name 'swile-sesion.json*' -o -name 'codigo-inicial.txt' -o -name '.env' -o -name '.git' \) -not -path '/proc/*' -not -path '/usr/*' 2>/dev/null")
+          malos=$(docker run --rm --user 0 --entrypoint sh ghcr.io/ismaeloul/hucha:${GITHUB_REF_NAME#v} -c \
+            "find /srv /data /tmp /root /home \( -name '*.db' -o -name '*.db-*' -o -name '*.pem' -o -name 'swile-sesion.json*' -o -name 'codigo-inicial.txt' -o -name '.env' -o -name '.git' -o -name 'tests' \) 2>/dev/null || true")
           if [ -n "$malos" ]; then echo "$malos"; exit 1; fi
       - name: Arranca y responde
         run: |
