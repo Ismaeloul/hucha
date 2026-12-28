@@ -400,3 +400,21 @@ def test_sin_firma_no_se_lee_lo_que_mandan(movil, web):
     assert web.put("/v1/copia?anterior=0", content=grande, headers={"x-hucha-firma": "00"}).json() == {"error": "FIRMA"}
     cab = movil.cabeceras("PUT", "/v1/copia?anterior=0", b"bueno")
     assert web.put("/v1/copia?anterior=0", content=b"otro", headers=cab).json() == {"error": "FIRMA"}
+
+
+def test_con_nombre_solo_vale_su_direccion(tmp_path):
+    s = Servidor(tmp_path, solo=False, codigo_panel="0123456789abcdef0123", nombre="hucha")
+    web = TestClient(s.web(), base_url="https://hucha.red.ts.net", follow_redirects=False)
+    va = lambda h: web.get("/", headers={"host": h})                              # noqa: E731
+    assert va("hucha.red.ts.net").status_code == va("hucha-1.red.ts.net").status_code == 200
+    for otra in ("umbrel.red.ts.net:7801", "umbrel.red.ts.net", "hucha.red.ts.net:7801"):
+        r = va(otra)
+        assert r.status_code == 302 and r.headers["location"] == "https://hucha.red.ts.net/", otra
+        assert web.post("/panel/api/empezar", headers={"host": otra}).status_code == 421
+        assert web.get("/v1/estado", headers={"host": otra}).status_code == 421
+    assert "location" not in va("umbrel.local:7801").headers and va("malo.example").status_code == 200
+    n = Navegador(web)
+    n.llavero = Llavero("hucha.red.ts.net")
+    assert n.crear("0123456789abcdef0123").status_code == 200
+    assert va("umbrel.local:7801").headers["location"] == "https://hucha.red.ts.net/"
+    s.almacen.cerrar()

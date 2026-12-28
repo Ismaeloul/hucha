@@ -28,7 +28,7 @@ from urllib.parse import parse_qs
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
 from . import VERSION, banco_api
@@ -127,14 +127,18 @@ def b64(datos: bytes) -> str:
 class Servidor:
     """Un servidor es una carpeta: una persona, un iPhone, unas llaves y un panel."""
 
-    def __init__(self, carpeta: Path, anfitriones: tuple[str, ...] = ("*.ts.net",), solo: bool = True, codigo_panel: str = ""):
+    def __init__(self, carpeta: Path, anfitriones: tuple[str, ...] = ("*.ts.net",), solo: bool = True, codigo_panel: str = "",
+                 nombre: str = ""):
+        """nombre: cómo se llama este servidor en Tailscale. Con él solo vale https://<nombre>.<red>.ts.net."""
+        if nombre and not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?", nombre):
+            raise ValueError("HUCHA_NOMBRE solo lleva minúsculas, números y guiones")
         self.almacen = Almacen(carpeta / "hucha.db")
         self.acceso = Acceso(self.almacen)
         self.panel = Panel(self.almacen, codigo_panel)
         self.arranque, self.iphone_visto = int(time.time()), 0
         self.sinc = Sincronizador(self.almacen)
         self.reloj = Reloj(self.sinc)
-        self.anfitriones, self.solo = anfitriones, solo
+        self.anfitriones, self.solo, self.nombre = anfitriones, solo, nombre
         self._permisos: dict[str, dict] = {}         # solo en memoria: permisos pedidos y sin volver
         self._candado = threading.Lock()
 
@@ -423,7 +427,17 @@ class Servidor:
         nombre = re.sub(r":\d{1,5}$", "", host.lower())
         if not re.fullmatch(r"[a-z0-9.-]{1,253}", nombre):
             return False
+        # Tailscale añade un número («hucha-1») si el nombre ya estaba cogido.
+        if self.nombre and not re.fullmatch(re.escape(self.nombre) + r"(-\d+)?(\.[a-z0-9-]+){3}", host.lower()):
+            return False
         return any(nombre.endswith(a[1:]) if a.startswith("*.") else nombre == a for a in self.anfitriones)
+
+    def _buena(self, host: str) -> str | None:
+        """La dirección buena, para quien llega por otra (el icono de Umbrel abre la del Umbrel con su puerto)."""
+        if self.panel.sitio and self._anfitrion_bueno(self.panel.sitio):
+            return self.panel.sitio
+        red = re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+\.ts\.net)(:\d{1,5})?", host.lower())
+        return self.nombre + red[1] if self.nombre and red else None
 
     def _puerta(self, hacer: Callable[[Peticion], Any], firmada: bool = True, tope: int = CUERPO, panel: bool = False,
                 delicada: bool = False):
@@ -499,7 +513,9 @@ class Servidor:
         async def pagina_panel(request: Request) -> Response:
             """La página, sin nada dentro. Por una dirección que no es la buena solo dice cuál es."""
             if not self._anfitrion_bueno(anfitrion(request.headers)):
-                sitio = await run_in_threadpool(lambda: self.panel.sitio)
+                sitio = await run_in_threadpool(self._buena, anfitrion(request.headers))
+                if sitio and self.nombre:
+                    return RedirectResponse(f"https://{sitio}/", 302, headers=CABECERAS)
                 r = pagina("Hucha se abre por la dirección segura",
                            "Entra con la dirección https de Tailscale, la que acaba en .ts.net. Las passkeys solo funcionan ahí.",
                            200, enlace=sitio and (f"https://{sitio}/", "Abrir el panel"))
@@ -592,4 +608,5 @@ color-scheme:light only;background:#fff"><h1 style="font-size:24px">{titulo}</h1
 def desde_entorno() -> Servidor:
     anfitriones = tuple(a.strip().lower() for a in os.environ.get("HUCHA_ANFITRIONES", "*.ts.net").split(",") if a.strip())
     return Servidor(Path(os.environ.get("HUCHA_DATOS", "datos")), anfitriones,
-                    codigo_panel=os.environ.get("HUCHA_CODIGO_PANEL", ""))
+                    codigo_panel=os.environ.get("HUCHA_CODIGO_PANEL", ""),
+                    nombre=os.environ.get("HUCHA_NOMBRE", ""))

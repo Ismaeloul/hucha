@@ -39,7 +39,7 @@ jobs:
           mkdir -p datos && sudo chown 1000:1000 datos
           docker run -d --name prueba --init --user 1000:1000 --read-only --tmpfs /tmp --cap-drop ALL \
             --security-opt no-new-privileges:true --memory 512m -v "$PWD/datos:/data" \
-            -e HUCHA_CODIGO_PANEL=solo-para-probar-en-ci-0123 -p 8000:8000 $IMAGEN:${GITHUB_REF_NAME#v}
+            -e HUCHA_CODIGO_PANEL=solo-para-probar-en-ci-0123 -e HUCHA_NOMBRE=prueba -p 8000:8000 $IMAGEN:${GITHUB_REF_NAME#v}
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8000/salud && break; sleep 1; done
           docker logs prueba
           curl -fsS -H 'Host: prueba.red.ts.net' http://127.0.0.1:8000/panel/api/inicio | grep '"umbrel":true'
