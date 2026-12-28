@@ -1,31 +1,24 @@
 version: "3.7"
 
-# Hucha: ahorro y gastos personales.
+# Hucha: el servidor de la app de iPhone y su panel de control.
 #
-# La imagen la construye y la publica en GHCR el CI del repo de Hucha al empujar
-# una etiqueta vX.Y.Z (linux/amd64). umbreld hace `docker pull` antes de
-# arrancar, así que la imagen tiene que poder bajarse sin login.
-#
-# Este fichero es PÚBLICO: ni IPs ni claves. La clave de Claude, la del banco y
-# la sesión de Swile se meten en los formularios de la propia app y se guardan
-# solo en la carpeta de datos.
+# La imagen la construye y la publica en GHCR el CI del repo de Hucha al empujar una etiqueta vX.Y.Z.
+# Este fichero es PÚBLICO: ni IPs ni claves. Los permisos de los bancos se ponen en el panel o en la app y se
+# guardan cifrados en la carpeta de datos.
 
 services:
   app_proxy:
     environment:
       APP_HOST: ismaeloul-hucha_web_1
       APP_PORT: "8000"
-      # Hucha tiene su propia contraseña y se abre por https a través de
-      # Tailscale, con otro nombre que el de Umbrel: el login de Umbrel no
-      # serviría ahí (su sesión es de umbrel.local).
+      # Por aquí (http, umbrel.local) solo se ve cuál es la dirección buena. El panel tiene su propia entrada.
       PROXY_AUTH_ADD: "false"
 
   web:
-    image: ghcr.io/ismaeloul/hucha-umbrel:0.1.0
+    image: ghcr.io/ismaeloul/hucha-umbrel:0.2.0
     container_name: ismaeloul-hucha_web_1
     restart: unless-stopped
     init: true
-    # Sin root. 1000:1000 es el dueño de ${APP_DATA_DIR} en Umbrel.
     user: "1000:1000"
     read_only: true
     tmpfs:
@@ -35,23 +28,35 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      HUCHA_DB: "/data/hucha.db"
-      HUCHA_HOST: "0.0.0.0"
-      HUCHA_PORT: "8000"
-      HUCHA_TZ: "Europe/Paris"
-      TZ: "Europe/Paris"
-      HOME: "/tmp"
-      # Solo por https: por http sin cifrar no se sirve nada (ni la pantalla de
-      # entrada). El https lo pone Tailscale delante.
-      HUCHA_REQUIRE_HTTPS: "1"
-      # Las cabeceras X-Forwarded-* solo se le creen al proxy de Umbrel, por su
-      # nombre (su dirección cambia en cada arranque). Nunca «*».
-      HUCHA_TRUSTED_PROXIES: "dns:app_proxy"
-      # Nombres con los que se puede abrir, además de umbrel.local y la IP.
-      HUCHA_ALLOWED_HOSTS: "*.ts.net"
+      # El código para crear el panel: la contraseña que Umbrel enseña en la página de la app.
+      HUCHA_CODIGO_PANEL: ${APP_PASSWORD}
     volumes:
-      # Base de datos, clave del banco, sesión de Swile y copias. Sobrevive a
-      # las actualizaciones de la app.
       - ${APP_DATA_DIR}/data:/data
     mem_limit: 512m
     pids_limit: 256
+
+  tailscale:
+    # Un Tailscale propio, como en IPA Station. Le da a Hucha una dirección para ella sola, con certificado de
+    # verdad: la passkey queda atada a esa dirección y ninguna otra app del Umbrel puede pedirla.
+    image: tailscale/tailscale:v1.106.6@sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45
+    container_name: ismaeloul-hucha_tailscale_1
+    restart: unless-stopped
+    environment:
+      # TS_AUTHKEY se pone en los ajustes de la app en Umbrel. Solo hace falta la primera vez.
+      TS_HOSTNAME: "hucha"
+      TS_STATE_DIR: "/var/lib/tailscale"
+      TS_USERSPACE: "true"
+      TS_ACCEPT_DNS: "false"
+      TS_SERVE_CONFIG: "/tmp/serve.json"
+      # Solo para tus dispositivos (serve). Nunca abierto a internet (funnel).
+      SERVE_JSON: '{"TCP":{"443":{"HTTPS":true}},"Web":{"$${TS_CERT_DOMAIN}:443":{"Handlers":{"/":{"Proxy":"http://ismaeloul-hucha_web_1:8000"}}}}}'
+    entrypoint:
+      - sh
+      - -c
+      - printf '%s' "$$SERVE_JSON" > /tmp/serve.json && exec /usr/local/bin/containerboot
+    volumes:
+      - tailscale_state:/var/lib/tailscale
+    mem_limit: 256m
+
+volumes:
+  tailscale_state:

@@ -1,3 +1,0 @@
-# Para desarrollar y pasar las pruebas: lo de la app más pytest. No va en la imagen.
--r requirements.txt
-pytest==9.2.0

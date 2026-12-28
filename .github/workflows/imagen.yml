@@ -1,4 +1,4 @@
-# Construye la imagen de Hucha y la publica en GHCR al empujar una etiqueta vX.Y.Z.
+# Construye la imagen del servidor de Hucha y la publica en GHCR al empujar una etiqueta vX.Y.Z.
 name: imagen
 on:
   push:
@@ -9,14 +9,18 @@ permissions:
 jobs:
   imagen:
     runs-on: ubuntu-latest
+    env:
+      IMAGEN: ghcr.io/ismaeloul/hucha-umbrel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: La etiqueta es la versión
+        run: grep -qx "VERSION = \"${GITHUB_REF_NAME#v}\"" hucha_servidor/__init__.py
       - name: Pruebas
         run: |
-          pip install -r requirements.txt -r requirements-dev.txt
+          pip install -r requirements.txt pytest
           python -m pytest -q
       - uses: docker/login-action@v3
         with:
@@ -24,17 +28,21 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Construir
-        run: docker build -t ghcr.io/ismaeloul/hucha-umbrel:${GITHUB_REF_NAME#v} .
+        run: docker build -t $IMAGEN:${GITHUB_REF_NAME#v} .
       - name: La imagen no lleva datos ni claves
         run: |
-          malos=$(docker run --rm --user 0 --entrypoint sh ghcr.io/ismaeloul/hucha-umbrel:${GITHUB_REF_NAME#v} -c \
-            "find /srv /data /tmp /root /home \( -name '*.db' -o -name '*.db-*' -o -name '*.pem' -o -name 'swile-sesion.json*' -o -name 'codigo-inicial.txt' -o -name '.env' -o -name '.git' -o -name 'tests' \) 2>/dev/null || true")
+          malos=$(docker run --rm --user 0 --entrypoint sh $IMAGEN:${GITHUB_REF_NAME#v} -c \
+            "find /srv /data /tmp /root /home \( -name '*.db*' -o -name '*.pem' -o -name '.env' -o -name '.git' -o -name 'tests' \) 2>/dev/null || true")
           if [ -n "$malos" ]; then echo "$malos"; exit 1; fi
-      - name: Arranca y responde
+      - name: Arranca como en Umbrel y responde
         run: |
-          docker run -d --name prueba -e HUCHA_OFFLINE=1 -p 8000:8000 ghcr.io/ismaeloul/hucha-umbrel:${GITHUB_REF_NAME#v}
-          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8000/entrar && break; sleep 2; done
-          curl -fsS -o /dev/null http://127.0.0.1:8000/entrar
-          docker logs prueba | tail -20
+          mkdir -p datos && sudo chown 1000:1000 datos
+          docker run -d --name prueba --init --user 1000:1000 --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true --memory 512m -v "$PWD/datos:/data" \
+            -e HUCHA_CODIGO_PANEL=solo-para-probar-en-ci-0123 -p 8000:8000 $IMAGEN:${GITHUB_REF_NAME#v}
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8000/salud && break; sleep 1; done
+          docker logs prueba
+          curl -fsS -H 'Host: prueba.red.ts.net' http://127.0.0.1:8000/panel/api/inicio | grep '"umbrel":true'
+          curl -fsS -H 'Host: prueba.red.ts.net' http://127.0.0.1:8000/ | grep -q panel.js
       - name: Publicar
-        run: docker push ghcr.io/ismaeloul/hucha-umbrel:${GITHUB_REF_NAME#v}
+        run: docker push $IMAGEN:${GITHUB_REF_NAME#v}

@@ -1,260 +1,163 @@
-"""Configuración común de los tests: base de datos temporal y sin salir a la red.
-
-Uso en un test de una pantalla:
-
-    def test_mi_pantalla(client):
-        r = client.get("/ahorro")
-        assert r.status_code == 200
-
-`client` arranca la app sobre una base de datos nueva con los datos de ejemplo
-cargados. `empty_db` da una base con cuentas y categorías pero sin datos.
-
-ACCESO: la app exige contraseña, pero en los tests CUALQUIER TestClient entra ya
-identificado sin hacer nada (fixture automática `_auto_login`: justo antes de su
-primera petición se crea la contraseña de pruebas `TEST_PASSWORD` si falta y una
-sesión real, y se le pone la cookie). Vale para `client` y para los clientes que
-cree cada test por su cuenta. Para probar la app SIN sesión:
-
-    def test_x(anon_client): ...     # contraseña creada, sin cookie
-    def test_y(fresh_client): ...    # nadie ha creado la contraseña todavía (para crearla por
-                                     # la web hace falta el código: `setup_code()`)
-    c = TestClient(app); anonymous(c)   # o a mano, antes de la primera petición
-
-No existe (ni debe existir) ningún interruptor que apague el acceso.
-
-NINGÚN test puede tocar data/hucha.db: al importar este fichero HUCHA_DB ya
-apunta a un fichero temporal, y además cada test recibe el suyo (fixture
-automática `_isolated_db`), use o no las fixtures de abajo.
-"""
-import atexit
-import ipaddress
-import os
-import shutil
-import socket
-import sqlite3
-import sys
-import tempfile
+import base64, hashlib, json, os, secrets, sys, time
+from datetime import date, timedelta
 from pathlib import Path
 
+import httpx
 import pytest
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from starlette.testclient import TestClient
 
-ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from hucha_servidor import banco_api, sobre, swile_api          # noqa: E402
+from hucha_servidor.acceso import mensaje                       # noqa: E402
+from hucha_servidor.app import Servidor                         # noqa: E402
 
-os.environ["HUCHA_OFFLINE"] = "1"      # los tipos de cambio nunca salen a la red en los tests
-os.environ["HUCHA_DEV"] = "1"          # /dev/ui (catálogo de interfaz) solo existe con esto; los tests lo usan
-os.environ["HUCHA_ALLOWED_HOSTS"] = "testserver"   # el nombre con el que llama TestClient (app.main.allowed_host)
-
-TEST_PASSWORD = "clave-de-pruebas"
-
-# Reparto mensual de las pruebas: cifras INVENTADAS. La app arranca sin reparto (todo a 0, día 1:
-# cada dueño pone el suyo); casi todas las pruebas necesitan uno, así que cada base de datos de
-# test nace con este. Para probar la app tal como se instala, pide la fixture `sin_reparto`.
-TEST_REPARTO = {"salary_cents": "180000", "mom_cents": "15000", "savings_cents": "60000",
-                "revolut_weekly_cents": "4000", "swile_monthly_cents": "20000", "payday": "28"}
-_password_hash = None                  # scrypt tarda: se calcula una vez por sesión de pytest
-
-# Red de seguridad para el código que se ejecute fuera de un test (al importar un módulo, p. ej.)
-_FALLBACK_DIR = tempfile.mkdtemp(prefix="hucha-tests-")
-os.environ["HUCHA_DB"] = str(Path(_FALLBACK_DIR) / "hucha-fuera-de-test.db")
-atexit.register(shutil.rmtree, _FALLBACK_DIR, True)
+HOST = "umbrel.prueba.ts.net:8444"
+APP_ID = "00000000-0000-4000-8000-000000000001"
+b64 = lambda d: base64.b64encode(d).decode()                    # noqa: E731
+_RSA = rsa.generate_private_key(65537, 2048).private_bytes(
+    serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
 
 
-def _fresh_rates(path: Path) -> None:
-    """Marca los tipos de cambio como recién descargados (la app no intentará refrescarlos)."""
-    from datetime import datetime
-    con = sqlite3.connect(path)
-    con.execute("UPDATE fx_rates SET fetched_at = ?", (datetime.now().replace(microsecond=0).isoformat(),))
-    con.commit()
-    con.close()
+def publica(k):
+    return k.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
 
 
-def app_routes(app) -> list[tuple[str, set[str]]]:
-    """Todas las rutas de la app como (ruta, métodos), entrando en los routers incluidos.
-    Los montajes (/static) salen con métodos vacíos."""
-    found = []
+class IPhone:
+    """Hace lo que hará la app: guarda las llaves, firma y abre los sobres."""
 
-    def walk(routes):
-        for route in routes:
-            inner = getattr(route, "original_router", None)
-            if inner is not None:
-                walk(inner.routes)
-            elif getattr(route, "path", None) is not None:
-                found.append((route.path, set(getattr(route, "methods", None) or ())))
-            else:
-                raise AssertionError(f"ruta de un tipo desconocido: {route!r}")
+    def __init__(self, web, datos=None, maestra=None):
+        self.web = web
+        self.firma = ec.generate_private_key(ec.SECP256R1())
+        self.datos = datos or ec.generate_private_key(ec.SECP256R1())
+        self.maestra = maestra or secrets.token_bytes(32)
 
-    walk(app.routes)
-    return found
+    def cabeceras(self, metodo, ruta, cuerpo=b"", fecha=None, nonce=None, llave=None):
+        fecha, nonce = str(int(fecha or time.time())), nonce or secrets.token_urlsafe(16)
+        f = (llave or self.firma).sign(mensaje(metodo, ruta, fecha, nonce, cuerpo), ec.ECDSA(hashes.SHA256()))
+        return {"x-hucha-fecha": fecha, "x-hucha-nonce": nonce, "x-hucha-firma": f.hex(),
+                "x-hucha-cuerpo": hashlib.sha256(cuerpo).hexdigest()}
 
+    def pedir(self, metodo, ruta, obj=None, cuerpo=b"", **como):
+        cuerpo = json.dumps(obj).encode() if obj is not None else cuerpo
+        return self.web.request(metodo, ruta, content=cuerpo, headers=self.cabeceras(metodo, ruta, cuerpo, **como))
 
-def ensure_password() -> None:
-    """Crea el esquema si falta y, si nadie ha creado contraseña, pone TEST_PASSWORD."""
-    global _password_hash
-    from app import auth, db
-    db.init()
-    if auth.has_password():
-        return
-    if _password_hash is None:
-        _password_hash = auth.hash_password(TEST_PASSWORD)
-    with db.connect() as con:
-        con.execute("UPDATE settings SET value = ? WHERE key = ?", (_password_hash, auth.SETTING))
+    def emparejar(self, codigo, **cambios):
+        return self.pedir("POST", "/v1/emparejar", {
+            "codigo": codigo, "firma": b64(publica(self.firma)), "datos": b64(publica(self.datos)),
+            "maestra": b64(self.maestra), "recuperacion": b64(b"caja de recuperacion"), **cambios})
 
+    def abrir(self):
+        return self.pedir("POST", "/v1/abrir", {"maestra": b64(self.maestra)})
 
-def setup_code() -> str:
-    """El código de un solo uso para crear la contraseña, leído de donde lo lee el dueño:
-    el fichero `codigo-inicial.txt` que Hucha deja junto a la base de datos."""
-    from app import auth
-    return auth.setup_code_path().read_text(encoding="utf-8").split()[0]
+    def leer(self, desde=0):
+        r = self.pedir("GET", f"/v1/cajas?desde={desde}&limite=1000").json()
+        return [sobre.abrir(self.datos, c["ref"], base64.b64decode(c["sobre"])) for c in r["cajas"]]
 
 
-def login(client) -> str:
-    """Identifica a un TestClient: sesión real en la base del test y su cookie. Devuelve el token."""
-    from app import auth
-    ensure_password()
-    token = auth.create_session("pytest")
-    client.cookies.set(auth.COOKIE, token)
-    client.hucha_logged = True
-    return token
+class Banco:
+    """Enable Banking y Swile de mentira, con datos inventados."""
+
+    def __init__(self):
+        self.hoy = date.today()
+        self.movs = [self.mov("r1", 1, "12.34", "Tienda Uno"), self.mov("r2", 40, "1500.00", "Empresa", "CRDT"),
+                     self.mov("", 2, "5.00", "Bar"), self.mov("", 2, "5.00", "Bar"),
+                     self.mov("p1", 0, "9.99", "Cine", estado="PDNG")]
+        self.saldo, self.fallo, self.pedidas, self.cabeceras = "100.10", None, [], []
+        self.swile_ops = [self.op("operacion-1", 3, -1250), self.op("operacion-2", 5, 21000)]
+        self.renovacion = "R" * 43
+        self.vueltas = 0
+
+    def mov(self, ref, hace, importe, nombre, sentido="DBIT", estado="BOOK"):
+        d = (self.hoy - timedelta(days=hace)).isoformat()
+        return {"entry_reference": ref or None, "transaction_amount": {"currency": "EUR", "amount": importe},
+                "credit_debit_indicator": sentido, "status": estado, "booking_date": d, "value_date": d,
+                "creditor" if sentido == "DBIT" else "debtor": {"name": nombre},
+                "remittance_information": ["SECRETO-DEL-BANCO"]}
+
+    def op(self, i, hace, cent):
+        cant = {"value": cent, "currency": {"iso3": "EUR", "decimalPosition": 2}}
+        return {"id": i, "date": (self.hoy - timedelta(days=hace)).isoformat() + "T12:00:00Z", "amount": cant,
+                "name": "Restaurante", "type": "emission" if cent > 0 else "payment",
+                "transactions": [{"status": "CAPTURED", "amount": cant, "wallet": {"type": "meal_voucher"}}]}
+
+    def __call__(self, r: httpx.Request) -> httpx.Response:
+        ruta = r.url.path
+        self.pedidas.append((r.method, ruta, dict(r.url.params)))
+        self.cabeceras.append({k: v for k, v in r.headers.items() if k.startswith("psu-")})
+        ok = lambda d: httpx.Response(200, json=d)              # noqa: E731
+        if ruta == "/application":
+            return ok({"active": True, "redirect_urls": [f"https://{HOST}/banco/vuelta"]})
+        if ruta == "/aspsps":
+            return ok({"aspsps": [{"name": "Banco Prueba", "country": "FR", "required_psu_headers": ["Psu-Ip-Address"]},
+                                  {"name": "Otro Banco", "country": "FR"}]})
+        if ruta == "/auth":
+            self.estado = json.loads(r.content)["state"]
+            return ok({"url": "https://banco.example/permiso"})
+        if ruta == "/sessions":
+            self.vueltas += 1
+            return ok({"session_id": f"sesion-SECRETA-{self.vueltas}", "access": {"valid_until": "2027-06-01T00:00:00+00:00"},
+                       "accounts": [{"uid": f"uid-{self.vueltas}", "identification_hash": "hash-de-la-cuenta",
+                                     "name": "Persona Inventada", "currency": "EUR", "cash_account_type": "CACC",
+                                     "account_id": {"iban": "FR7600000000000000000001234"}}]})
+        if ruta.startswith("/sessions/"):
+            return ok({"message": "OK"})
+        if ruta.startswith("/accounts/") and self.fallo:
+            return httpx.Response(self.fallo[0], json={"error": self.fallo[1]})
+        if ruta.endswith("/balances"):
+            return ok({"balances": [{"balance_type": "ITAV", "balance_amount": {"currency": "EUR", "amount": self.saldo}}]})
+        if ruta.endswith("/transactions"):
+            return ok({"transactions": self.movs, "continuation_key": None})
+        if ruta == "/oauth/token":
+            if json.loads(r.content)["refresh_token"] != self.renovacion:
+                return httpx.Response(400, json={"error": "invalid_grant"})
+            self.renovacion = secrets.token_hex(20)
+            return ok({"access_token": "A" * 40, "refresh_token": self.renovacion, "expires_in": 1800})
+        if ruta.endswith("/get-wallets"):
+            return ok({"wallets": [{"id": "w", "type": "meal_voucher", "label": "Comida",
+                                    "balance": {"value": 8750, "currency": {"iso3": "EUR", "decimalPosition": 2}}}]})
+        if ruta.endswith("/list-user-operations"):
+            return ok({"items": self.swile_ops, "hasMore": False})
+        return httpx.Response(404, json={})
 
 
-def anonymous(client):
-    """Marca un TestClient para que NO se identifique solo. Llamar antes de su primera petición."""
-    client.hucha_anonymous = True
-    return client
+@pytest.fixture
+def banco():
+    b = Banco()
+    t = httpx.MockTransport(b)
+    banco_api.set_transport(t); swile_api.set_transport(t)
+    yield b
+    banco_api.set_transport(None); swile_api.set_transport(None)
 
 
-# ───────── sin red: ningún test abre una conexión hacia fuera de este ordenador ─────────
-# HUCHA_OFFLINE apaga las descargas de la app, pero un test puede quitarlo (el Claude de
-# mentira lo hace). Esto es el cerrojo de verdad: cualquier intento de conectar con algo que
-# no sea este mismo ordenador falla al momento y queda apuntado en NETWORK_ATTEMPTS.
-NETWORK_ATTEMPTS: list[str] = []
-_real_connect = socket.socket.connect
-_real_getaddrinfo = socket.getaddrinfo
+@pytest.fixture
+def servidor(tmp_path):
+    s = Servidor(tmp_path, solo=False)
+    yield s
+    s.almacen.cerrar()
 
 
-def _is_local(host) -> bool:
-    if isinstance(host, bytes):
-        host = host.decode("ascii", "replace")
-    if host in (None, "", "localhost", "testserver"):
-        return True
-    try:
-        return ipaddress.ip_address(str(host).split("%")[0]).is_loopback
-    except ValueError:
-        return False
+@pytest.fixture
+def web(servidor):
+    return TestClient(servidor.web(), base_url=f"https://{HOST}", raise_server_exceptions=False)
 
 
-def _guarded_connect(self, address, *args, **kwargs):
-    if isinstance(address, tuple) and address and not _is_local(address[0]):
-        NETWORK_ATTEMPTS.append(str(address[0]))
-        raise OSError(f"los tests no salen a la red (intento de conectar con {address[0]})")
-    return _real_connect(self, address, *args, **kwargs)
+@pytest.fixture
+def movil(servidor, web):
+    m = IPhone(web)
+    assert m.emparejar(servidor.acceso.codigo_nuevo()).status_code == 200
+    return m
 
 
-def _guarded_getaddrinfo(host, *args, **kwargs):
-    if not _is_local(host):
-        NETWORK_ATTEMPTS.append(str(host))
-        raise socket.gaierror(f"los tests no salen a la red (intento de resolver {host})")
-    return _real_getaddrinfo(host, *args, **kwargs)
+@pytest.fixture
+def conectado(movil, banco):
+    assert movil.pedir("PUT", "/v1/bancos/credencial", {"app_id": APP_ID, "pem": _RSA}).json()["vuelta_registrada"]
+    dar_permiso(movil, banco)
+    return movil
 
 
-socket.socket.connect = _guarded_connect
-socket.getaddrinfo = _guarded_getaddrinfo
-
-
-@pytest.fixture(autouse=True)
-def _no_network():
-    """Si un test (o un hilo que arrancó) ha intentado salir a la red, falla y dice adónde."""
-    before = len(NETWORK_ATTEMPTS)
-    yield
-    assert NETWORK_ATTEMPTS[before:] == [], f"este test ha intentado salir a la red: {NETWORK_ATTEMPTS[before:]}"
-
-
-@pytest.fixture(autouse=True)
-def _auto_login(monkeypatch):
-    """Todos los TestClient entran identificados: ver la cabecera de este fichero."""
-    from starlette.testclient import TestClient
-    original = TestClient.request
-
-    def request(self, method, url, **kwargs):
-        if not getattr(self, "hucha_anonymous", False) and not getattr(self, "hucha_logged", False):
-            login(self)
-        return original(self, method, url, **kwargs)
-
-    monkeypatch.setattr(TestClient, "request", request)
-
-
-@pytest.fixture(autouse=True)
-def _isolated_db(tmp_path, monkeypatch):
-    """Todos los tests, sin pedirlo: HUCHA_DB apunta a un fichero temporal propio y vacío."""
-    from app import db
-    path = tmp_path / "hucha-test.db"
-    monkeypatch.setenv("HUCHA_DB", str(path))
-    monkeypatch.setenv("HUCHA_OFFLINE", "1")
-    for key, value in TEST_REPARTO.items():
-        monkeypatch.setitem(db.DEFAULT_SETTINGS, key, value)
-    return path
-
-
-@pytest.fixture()
-def sin_reparto(_isolated_db, monkeypatch):
-    """La app tal como se instala: sin reparto (los ajustes de fábrica de app/db.py). Pídela
-    ANTES que `empty_db` / `client` en los argumentos del test."""
-    from app import db
-    for key in TEST_REPARTO:
-        monkeypatch.setitem(db.DEFAULT_SETTINGS, key, "1" if key == "payday" else "0")
-    return _isolated_db
-
-
-@pytest.fixture()
-def db_path(_isolated_db):
-    """Ruta de la base de datos temporal del test (aún sin crear)."""
-    return _isolated_db
-
-
-@pytest.fixture()
-def empty_db(db_path):
-    """Esquema creado, cuentas y categorías listas, sin movimientos ni datos de ejemplo."""
-    from app import db, seed
-    db.init()
-    seed.ensure_accounts()
-    return db_path
-
-
-@pytest.fixture()
-def demo_db(db_path):
-    """Base de datos con los datos de ejemplo cargados."""
-    from app import seed
-    seed.load_demo()
-    _fresh_rates(db_path)
-    return db_path
-
-
-@pytest.fixture()
-def client(demo_db):
-    """Cliente HTTP contra la app con los datos de ejemplo. Ya identificado (sesión abierta)."""
-    from fastapi.testclient import TestClient
-    from app.main import app
-    with TestClient(app) as c:
-        login(c)
-        yield c
-
-
-@pytest.fixture()
-def anon_client(demo_db):
-    """Cliente SIN sesión; la contraseña (TEST_PASSWORD) ya está creada. Datos de ejemplo cargados."""
-    from fastapi.testclient import TestClient
-    from app.main import app
-    with TestClient(app) as c:
-        ensure_password()
-        yield anonymous(c)
-
-
-@pytest.fixture()
-def fresh_client(demo_db):
-    """Cliente SIN sesión en una Hucha recién instalada: nadie ha creado la contraseña todavía."""
-    from fastapi.testclient import TestClient
-    from app.main import app
-    with TestClient(app) as c:
-        yield anonymous(c)
+def dar_permiso(movil, banco):
+    assert movil.pedir("POST", "/v1/bancos", {"banco": "Banco Prueba", "pais": "FR"}).json()["url"].startswith("https")
+    r = movil.web.get(f"/banco/vuelta?code=CODIGO&state={banco.estado}")
+    assert r.status_code == 200 and "Banco conectado" in r.text

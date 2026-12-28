@@ -1,0 +1,24 @@
+{
+  "nota": "Llave de prueba, inventada. No usar para nada más.",
+  "privada_raw": "EjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJCrze8=",
+  "publica_x963": "BEccPnWMSQQoW7p+UxGO0PUkresHV9Jb0vjnsNdt+nFM3VIPesqKi5F6zDf1HejwybvjrYWDgucC3CWhLQn3qFg=",
+  "sobre": {
+    "ref": "00000000000000000000000000000000",
+    "sobre": "BBb2YLC2fiajFrB8Su8t22r60aE8hnbR2Lp2ybmwuO/qDUliCnG8ZNmFoUcCpkNAOln8hAjSE1q5Oq1El5U+0REM2ZVgJJIHHEEnu4M/fiLYAYvlN1cQMJVbBuUkhOX188sc9uSHTD5zD8PrMnwVZ/HxvFjer+G/L1qGJESVyptq4kj5GztUD/BUAjhIGbtqnWJQ0aOZGaFs9tMjNTUaEY3rO69PZ9fDF35PULBY7FnG1ki+qgAlmeZ72TXXXx0+X70IzelZgkZt1WlU6Td7NsoLqRbihLRj1VndKZfRELfSMSEVWKjEJijKmhkgWkcoRw8gUy8WUmwJN3rVejhQUf8FA5DS3zgQu7cM0yD4TbXncU3r+5cwVBkmz5tEcOgiSLDDNZGfPFnyNJEcBZKXR389/hFg+asfATcnudPmZ47UF2CDv0ykIc07JsyJJuk3nCO0ggTU0hD0INBwC9M9EMbvXfF1nDy0N+gKnPj2QwXJel7WLgN6zO5v9Z5XjOrQr9dUM4P3qVnq9dV2WkHjIhiSsCaik68T/Q3rQ8HnuDyv69QVQ40k3p2kLalpudOKFwvaIGh6KYmvQGPASVerP/UlT0keudhgkIR4GRSjNZJIXf0G4p5gsFBLjadiWjz4jQVHPC8riPjC+YRrQJZnCgN0C7DE7A1apu318gxSNQRWhV37lQezEYasGStKaM0tsRgybPZYL8fIPAVPJfPNgQaa9fGDo/ulMC/ckzcQkNwx2cC7v8trooQfYfP5eB+eLuWIdwXq88/cALOvE7ejH74=",
+    "contenido": {
+      "v": 1,
+      "tipo": "movimiento",
+      "nombre": "Café Ñandú",
+      "centimos": -1250
+    }
+  },
+  "firma": {
+    "metodo": "PUT",
+    "ruta": "/v1/copia?anterior=3",
+    "fecha": "1800000000",
+    "nonce": "AAAAAAAAAAAAAAAA",
+    "cuerpo": "hola",
+    "mensaje": "hucha1\nPUT\n/v1/copia?anterior=3\n1800000000\nAAAAAAAAAAAAAAAA\nb221d9dbb083a7f33428d7c2a3c3198ae925614d70210e28716ccaa7cd4ddb79",
+    "firma_valida_der_hex": "304502200c48d6bfc9e511f0d192012163f50f0c6683d7eb9088cee8fbd066128a5fab0e022100dfaff7221d84778199f176f581cdeedc91081da2d12e26583620853449058d8d"
+  }
+}

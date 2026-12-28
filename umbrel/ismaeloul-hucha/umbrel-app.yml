@@ -3,39 +3,39 @@ id: ismaeloul-hucha
 category: finance
 icon: "https://raw.githubusercontent.com/Ismaeloul/umbrel-app-store/main/ismaeloul-hucha/icon.svg"
 name: Hucha
-version: "0.1.0"
-tagline: Tu ahorro y tus gastos, con tus cuentas conectadas y un asistente
+version: "0.2.0"
+tagline: El servidor de Hucha. Lee tus bancos y lo guarda cifrado para tu iPhone
 description: >-
-  Hucha es una app personal de ahorro. Conecta tus cuentas del banco y tu
-  tarjeta de comida, ordena los movimientos por categorías y te enseña cuánto
-  gastas, cuánto ahorras y qué pagos vienen.
+  La parte de servidor de Hucha. Lee tus bancos y tu tarjeta de comida cada pocas horas y guarda lo que llega
+  cerrado con una llave que solo tiene tu iPhone. Ni el propio Umbrel puede abrirlo.
 
-  Lleva las libretas de ahorro, las suscripciones y las compras a plazos, el
-  reparto del mes y un resumen por semana y por día.
 
-  Con tu clave de Claude, categoriza los comercios (buscándolos en internet si
-  hace falta) y tiene un asistente que responde con tus cifras y prepara
-  cambios que tú confirmas con un toque.
+  Aquí solo hay un panel de control, con contraseña y passkey. No enseña saldos ni movimientos: la app se usa en
+  el iPhone.
 
-  Tiene su propia contraseña y solo funciona por https: se abre a través de
-  Tailscale (tailscale serve), no desde umbrel.local. El código para crear la
-  contraseña la primera vez sale en el registro de la app.
 
-  Pensada para el móvil, con tema claro y oscuro. Hace una copia de seguridad
-  cada día en su carpeta de datos.
-
+  Se abre en https://hucha.<tu-red>.ts.net, con Tailscale encendido. La contraseña que ves en esta página es el
+  código para crear el panel la primera vez, y no sirve para nada más.
+environment:
+  - name: TS_AUTHKEY
+    services:
+      - tailscale
+    note: >-
+      Clave de autenticación de Tailscale (tskey-auth-...), de login.tailscale.com -> Settings -> Keys -> Generate
+      auth key. Da a Hucha su dirección https://hucha.<tu-red>.ts.net, que solo ven tus dispositivos. Solo se usa la
+      primera vez; después puedes borrarla.
 releaseNotes: >-
-  0.1.0: primera versión para Umbrel.
-
+  0.2.0: Hucha pasa a ser una app de iPhone y aquí queda solo su servidor, con un panel de control. No aprovecha
+  los datos de la 0.1.
 developer: Ismaeloul
 website: https://github.com/Ismaeloul/umbrel-app-store
 dependencies: []
-repo: https://github.com/Ismaeloul/umbrel-app-store
-support: https://github.com/Ismaeloul/umbrel-app-store/issues
+repo: https://github.com/Ismaeloul/hucha
+support: https://github.com/Ismaeloul/hucha/issues
 port: 7801
 gallery: []
 path: ""
 defaultUsername: ""
-defaultPassword: ""
+deterministicPassword: true
 submitter: Ismaeloul
 submission: https://github.com/Ismaeloul/umbrel-app-store

@@ -1,192 +1,160 @@
-"""Regresiones de la revisión: cifras coherentes entre pantallas, filtros, formularios y textos."""
-import re
+"""Los fallos que encontró la revisión del 28 dic 2026, uno por uno."""
+import sqlite3
+import time
 from datetime import date, timedelta
 
+import httpx
 import pytest
-from fastapi.testclient import TestClient
 
-from app import assistant, repo
-from app.web import eur
+from conftest import HOST, dar_permiso
+from hucha_servidor import swile_api
+from hucha_servidor.movimientos import dia
+from test_servidor import cuenta, movs
 
-
-@pytest.fixture()
-def empty_client(empty_db):
-    from app.main import app
-    with TestClient(app) as c:
-        yield c
+AHORA = lambda exige: None                                       # noqa: E731  «lo ha pedido él»
 
 
-def _post(client, url, data):
-    return client.post(url, data=data, follow_redirects=False)
+def hace(n):
+    return (date.today() - timedelta(days=n)).isoformat()
 
 
-def _token(client, url, name="token"):
-    return re.search(rf'name="{name}" value="([^"]+)"', client.get(url).text).group(1)
+def swile(servidor, movil, banco):
+    assert movil.pedir("PUT", "/v1/swile", {"renovacion": banco.renovacion}).status_code == 200
+    return servidor.sinc.secretos()["swile"]
 
 
-# ───────── Movimientos: filtro por libreta ─────────
-
-def test_ahorro_enlaza_a_un_filtro_que_existe(client):
-    html = client.get("/ahorro").text
-    for key in ("lep", "livret_a"):
-        assert f'href="/movimientos?cuenta={key}"' in html
-        r = client.get(f"/movimientos?cuenta={key}")
-        assert r.status_code == 200
-        name = repo.account(key)["name"]
-        assert f"Tienes en {name}" in r.text
-        ids = {int(i) for i in re.findall(r'data-sheet="/movimientos/(\d+)(?:\?volver=\w+)?"', r.text)}
-        if key == "lep":
-            assert ids, "el LEP de ejemplo tiene movimientos"
-            assert len(ids) < repo.count_transactions()
-        for i in ids:
-            t = repo.transaction(i)
-            assert key in (t["account_key"], t["counterpart_key"])
+def test_referencia_repetida_no_borra_el_anterior(conectado, servidor, banco):
+    banco.movs = [banco.mov("X", 5, "50.00", "Tienda")]
+    servidor.sinc.sincronizar()
+    banco.movs = [banco.mov("X", 1, "20.00", "Tienda", "CRDT")]
+    servidor.sinc.sincronizar(AHORA)
+    assert sorted(m["centimos"] for m in movs(conectado)) == [-5000, 2000]
 
 
-def test_filtro_de_cuenta_desconocida_sigue_sin_filtrar(client):
-    assert "Tienes en" not in client.get("/movimientos?cuenta=nada").text
+def test_cerrar_mientras_swile_renueva_no_pierde_la_sesion(movil, servidor, banco, monkeypatch):
+    sw = swile(servidor, movil, banco)
+    maestra, real = servidor.sinc.maestra, swile_api.refresh_grant
+
+    def renueva(token):
+        nuevos = real(token)
+        servidor.sinc.maestra = None
+        return nuevos
+    monkeypatch.setattr(swile_api, "refresh_grant", renueva)
+    servidor.sinc._acceso_swile(sw["sesion"], forzar=True)
+    servidor.sinc.maestra = maestra
+    assert servidor.sinc.secretos()["swile"]["renovacion"] == banco.renovacion
 
 
-# ───────── «Este mes» del ahorro: una sola definición ─────────
-
-def test_ahorro_del_mes_igual_en_inicio_ahorro_y_asistente(empty_client):
-    today = date.today()
-    start, _ = repo.pay_period(today)
-    repo.set_balance("lep", 500000)
-    repo.set_balance("boursobank", 300000)
-    repo.add_transfer("boursobank", "lep", 50000, when=start, description="Ahorro del mes")
-    repo.add_withdrawal("lep", 18000, "Dentista", when=today)
-    # Neto: 500 metidos menos 180 sacados. La misma cifra en las tres pantallas.
-    done = repo.reparto(today)["savings"]["done_cents"]
-    assert done == 32000
-
-    inicio = empty_client.get("/").text
-    assert "+320,00 € este mes" in inicio and "+500,00 € este mes" not in inicio
-    assert "trending_down" not in inicio and "-180,00 € este mes" not in inicio
-    ahorro = empty_client.get("/ahorro").text
-    assert "Aportado este mes" in ahorro and "320,00 €" in ahorro
-    assert "Aportado 500,00 € · Retirado 180,00 €" in ahorro
-    resumen = assistant.local_answer("resumen", today)
-    assert eur(done) in resumen and "Aportado al ahorro desde la nómina" in resumen
-    assert eur(done) in assistant.local_answer("¿Cuánto llevo ahorrado?", today)
-    assert eur(done) in assistant.figures_summary(today)
+def test_commit_fallido_no_atasca(servidor, tmp_path):
+    a = servidor.almacen
+    a._con.execute("PRAGMA busy_timeout = 100")
+    otro = sqlite3.connect(tmp_path / "hucha.db", isolation_level=None)
+    otro.execute("BEGIN"); otro.execute("SELECT * FROM ajustes").fetchall()
+    with pytest.raises(sqlite3.OperationalError):
+        a.poner_copia(0, b"x")
+    otro.execute("COMMIT"); otro.close()
+    assert a.poner_copia(0, b"x") == 1
 
 
-def test_prompt_de_claude_sin_importes_fijos():
-    assert not re.search(r"\d+\s*€", assistant.SYSTEM_PROMPT.split("Contexto:")[1].split("\n")[0])
+def dos_cuentas(banco, moneda="EUR", hash2="otra"):
+    real = banco.__class__.__call__
+
+    def contesta(r):
+        x = real(banco, r)
+        if r.url.path == "/sessions":
+            d = x.json()
+            d["accounts"].append({**d["accounts"][0], "uid": "uid-mala", "identification_hash": hash2, "currency": moneda})
+            return httpx.Response(200, json=d)
+        if "uid-mala" in r.url.path and banco.mala:
+            return httpx.Response(403, json={"error": "ASPSP_ACCOUNT_NOT_ACCESSIBLE"})
+        return x
+    from hucha_servidor import banco_api
+    banco_api.set_transport(httpx.MockTransport(contesta))
 
 
-def test_plan_real_en_los_datos_para_claude(empty_db):
-    repo.set_cents("mom_cents", 30000)
-    repo.set_cents("savings_cents", 100000)
-    repo.set_cents("revolut_weekly_cents", 5000)
-    datos = assistant.figures_summary()
-    assert "300,00 €" in datos and "1.000,00 €" in datos and "50,00 €" in datos
+def test_una_cuenta_que_no_se_puede_leer_no_para_las_demas(conectado, servidor, banco):
+    banco.mala = True
+    dos_cuentas(banco)
+    dar_permiso(conectado, banco)
+    servidor.sinc.sincronizar()
+    assert len(cuenta(conectado)) == 1 and len(movs(conectado)) == 4
+    assert conectado.pedir("GET", "/v1/estado").json()["bancos"][0]["estado"] == "conectado"
 
 
-# ───────── Ajustes: saldo negativo sin tocar ─────────
-
-def test_saldo_negativo_sin_tocar_no_bloquea(empty_client):
-    _post(empty_client, "/movimientos/nuevo", {"tipo": "gasto", "amount": "7,35", "account": "swile",
-                                              "description": "Menú"})
-    assert repo.account("swile")["balance_cents"] == -735
-    html = empty_client.get("/ajustes/saldos").text
-    assert 'value="-7,35"' in html
-    r = _post(empty_client, "/ajustes/saldos", {"boursobank": "0,00", "revolut": "100", "swile": "-7,35",
-                                               "lep": "0,00", "livret_a": "0,00"})
-    assert r.status_code == 303
-    assert repo.account("revolut")["balance_cents"] == 10000
-    assert repo.account("swile")["balance_cents"] == -735
-    # pero escribir un negativo nuevo sigue sin valer
-    r = _post(empty_client, "/ajustes/saldos", {"swile": "-9,00"})
-    assert r.status_code == 422 and "no puede ser negativo" in r.text
-    # y la hoja de conexión de Swile tampoco se atasca
-    r = _post(empty_client, "/ajustes/conexion/swile", {"swile": "-7,35", "allowance": "210,00"})
-    assert r.status_code == 303
+def test_misma_cuenta_en_dos_monedas(conectado, servidor, banco):
+    banco.mala = False
+    dos_cuentas(banco, "USD", "hash-de-la-cuenta")
+    dar_permiso(conectado, banco)
+    servidor.sinc.sincronizar()
+    assert sorted(c["moneda"] for c in cuenta(conectado)) == ["EUR", "USD"]
 
 
-# ───────── Movimientos: doble envío, fecha vacía, destino de una retirada ─────────
-
-def test_mismo_token_con_otro_movimiento_se_guarda(empty_client):
-    token = _token(empty_client, "/movimientos/nuevo")
-    a = {"tipo": "gasto", "amount": "10,00", "account": "revolut", "description": "A", "token": token}
-    b = {"tipo": "gasto", "amount": "25,00", "account": "revolut", "description": "B distinto", "token": token}
-    assert _post(empty_client, "/movimientos/nuevo", a).status_code == 303
-    assert _post(empty_client, "/movimientos/nuevo", a).status_code == 303      # repetido: no duplica
-    assert repo.count_transactions() == 1
-    assert _post(empty_client, "/movimientos/nuevo", b).status_code == 303      # otro distinto: se guarda
-    assert _post(empty_client, "/movimientos/nuevo", b).status_code == 303      # y tampoco se duplica
-    assert sorted(-t["amount_cents"] for t in repo.transactions()) == [1000, 2500]
-    assert repo.account("revolut")["balance_cents"] == -3500
+def test_pago_de_swile_pendiente_muchos_dias(movil, servidor, banco):
+    banco.swile_ops = [banco.op("operacion-1", 0, -900), banco.op("operacion-2", 12, -1250)]
+    banco.swile_ops[1]["transactions"][0]["status"] = "AUTHORIZED"
+    swile(servidor, movil, banco)
+    for _ in range(2):
+        servidor.sinc.sincronizar(AHORA)
+        assert len(cuenta(movil)[0]["pendientes"]) == 1
+    banco.swile_ops[1]["transactions"][0]["status"] = "CAPTURED"
+    servidor.sinc.sincronizar(AHORA)
+    assert sorted(m["centimos"] for m in movs(movil)) == [-1250, -900] and cuenta(movil)[0]["pendientes"] == []
 
 
-def test_mismo_token_en_ahorro_con_otra_aportacion_se_guarda(empty_client):
-    token = _token(empty_client, "/ahorro/aportacion/nueva")
-    a = {"amount": "100,00", "to": "lep", "token": token}
-    assert _post(empty_client, "/ahorro/aportacion/nueva", a).status_code == 303
-    r = _post(empty_client, "/ahorro/aportacion/nueva", a)
-    assert r.status_code == 303 and "Ya+estaba" in r.headers["location"]
-    assert repo.account("lep")["balance_cents"] == 10000
-    assert _post(empty_client, "/ahorro/aportacion/nueva", {**a, "amount": "50,00"}).status_code == 303
-    assert repo.account("lep")["balance_cents"] == 15000
+def test_estado_desconocido_de_swile_se_vuelve_a_mirar(movil, servidor, banco):
+    banco.swile_ops = [banco.op("operacion-1", 0, -900), banco.op("operacion-2", 12, -1250)]
+    banco.swile_ops[1]["transactions"][0]["status"] = "NUEVO"
+    swile(servidor, movil, banco)
+    servidor.sinc.sincronizar()
+    assert servidor.sinc.secretos()["swile"]["hasta"] == hace(12)
 
 
-def test_editar_con_la_fecha_vacia_conserva_la_fecha(empty_client):
-    old = date.today() - timedelta(days=47)
-    tx = repo.add_transaction("revolut", 1200, "Antiguo", when=old, kind="gasto")
-    r = _post(empty_client, f"/movimientos/{tx}", {"tipo": "gasto", "amount": "13,00", "account": "revolut",
-                                                   "description": "Antiguo", "date": ""})
-    assert r.status_code == 303
-    t = repo.transaction(tx)
-    assert t["date"] == old.isoformat() and t["amount_cents"] == -1300
+def test_reconectar_swile_a_mitad_de_una_lectura(movil, servidor, banco, monkeypatch):
+    swile(servidor, movil, banco)
+    real, veces = swile_api.get_wallets, []
+
+    def cartera(token):
+        if not veces:
+            veces.append(1)
+            movil.pedir("PUT", "/v1/swile", {"renovacion": banco.renovacion})
+            raise swile_api.SwileError("INVALID_GRANT", 400)
+        return real(token)
+    monkeypatch.setattr(swile_api, "get_wallets", cartera)
+    servidor.sinc.sincronizar()
+    sw = servidor.sinc.secretos()["swile"]
+    assert (sw["estado"], sw["hasta"], movs(movil)) == ("conectado", None, [])
+    servidor.sinc.sincronizar()
+    assert len(movs(movil)) == 2
 
 
-def test_destino_de_una_retirada_no_se_cambia_desde_movimientos(empty_client):
-    repo.set_balance("lep", 100000)
-    wd = repo.add_withdrawal("lep", 7000, "Dentista", expects_refund=True, refund_expected_cents=7000)
-    tx = next(t for t in repo.transactions() if t["withdrawal_id"] == wd and t["withdrawal_link"] == "retirada")
-    html = empty_client.get(f"/movimientos/{tx['id']}").text
-    assert 'type="hidden" name="destino" value="boursobank"' in html
-    assert 'type="radio" name="destino"' not in html
-    r = _post(empty_client, f"/movimientos/{tx['id']}", {"amount": "70,00", "destino": "livret_a",
-                                                         "date": tx["date"], "description": "Dentista"})
-    assert r.status_code == 303
-    after = repo.transaction(tx["id"])
-    assert after["counterpart_key"] == "boursobank" and after["account_key"] == "lep"
-    assert repo.account("livret_a")["balance_cents"] == 0
+def test_fechas_raras_del_banco(conectado, servidor, banco):
+    assert [dia(x) for x in ("2099-99-99", "2026-02-30", "2026-02-28T10:00", None)] == [None, None, "2026-02-28", None]
+    banco.movs = [banco.mov("f", -20, "5.00", "Diferido"), banco.mov("r", 3, "1.00", "Bar")]
+    servidor.sinc.sincronizar()
+    [c] = servidor.sinc.secretos()["bancos"].popitem()[1]["cuentas"].values()
+    assert c["hasta"] == hace(0) and len(movs(conectado)) == 2
 
 
-def test_te_ha_llegado_cuenta_ingresos_y_reembolsos(empty_client):
-    today = date.today()
-    repo.add_transaction("boursobank", 180000, "Nómina", when=today, kind="ingreso")
-    repo.add_transaction("boursobank", 22400, "Dentista", when=today, kind="reembolso")
-    repo.add_transfer("lep", "boursobank", 18000, when=today)
-    html = empty_client.get("/movimientos?cuenta=boursobank").text
-    assert "Te ha llegado este mes" in html and "+2.204,00 €" in html
+def test_medio_emoji(conectado, servidor, banco):
+    import json
+    from hucha_servidor import banco_api
+    banco.movs[0]["creditor"]["name"] = "Bar \ud83c"
+    def contesta(r):
+        if r.url.path.endswith("/transactions"):
+            return httpx.Response(200, content=json.dumps({"transactions": banco.movs}).encode())
+        return banco(r)
+    banco_api.set_transport(httpx.MockTransport(contesta))
+    servidor.sinc.sincronizar()
+    assert len(movs(conectado)) == 4
 
 
-# ───────── Textos ─────────
-
-def test_textos_que_no_prometen_lo_que_no_hay(empty_client):
-    assert "conecta una cuenta" not in empty_client.get("/movimientos").text
-    repo.set_setting("anthropic_api_key", "sk-ant-prueba-1234")
-    assert "lo escribirá" not in empty_client.get("/resumen").text
-
-
-def test_categorias_de_un_mes_pasado_no_dicen_este_mes(client):
-    past = repo.add_months(date.today().replace(day=1), -30)
-    html = client.get(f"/categorias?mes={past:%Y-%m}").text
-    assert "este mes" not in html
-    assert "Sin gasto" in html          # con «en <mes>»: quedan las categorías con límite, o el estado vacío
+def test_el_orden_que_devuelve_es_el_ultimo_entregado(conectado, servidor):
+    servidor.sinc.sincronizar()
+    r = conectado.pedir("GET", "/v1/cajas?desde=0&limite=2").json()
+    assert r["orden"] == r["cajas"][-1]["orden"] < servidor.almacen.ultimo_orden()
+    assert conectado.pedir("GET", "/v1/cajas?desde=77").json() == {"cajas": [], "orden": 77}
 
 
-def test_hoja_de_categoria_abre_el_movimiento_en_hoja(client):
-    html = client.get("/categorias/comida").text
-    rows = re.findall(r'<a href="/movimientos/\d+"[^>]*>', html)
-    assert rows and all("data-sheet=" in r for r in rows)
-
-
-def test_inicio_cargos_y_cuotas(client):
-    html = client.get("/").text
-    assert "Por cobrar este mes" not in html and "Plazo de" not in html
-    assert "Cargos pendientes este mes" in html
+def test_detras_de_un_proxy_que_cambia_host(movil):
+    c = {**movil.cabeceras("GET", "/v1/estado"), "host": "web:8000", "x-forwarded-host": HOST}
+    assert movil.web.get("/v1/estado", headers=c).status_code == 200
