@@ -15,6 +15,10 @@ Va por GitHub, como el resto de sus apps: el código en `Ismaeloul/hucha`, la fi
 3. Abrir `https://hucha.<red>.ts.net` y crear el panel. El código es la contraseña que enseña Umbrel en la página de la app.
 4. Añadir otra passkey desde otro aparato.
 
+El icono de Umbrel abre `http://hucha/` (el `path` de la ficha), que lleva a la dirección segura. Si en Tailscale ya había otro aparato llamado `hucha`, este se llamará `hucha-1` y el icono irá al que no es: hay que quitar el viejo.
+
+Si solo cambia la ficha, basta con subir su `version`; la imagen puede quedarse en la anterior.
+
 La passkey queda atada a esa dirección. Si cambia, hay que rehacer el panel.
 
 **Si se pierde la contraseña o la passkey**, en el Umbrel: `docker exec ismaeloul-hucha_web_1 python -m hucha_servidor panel`. Borra las dos y da un código nuevo. Los datos, los bancos y el iPhone se quedan como están.

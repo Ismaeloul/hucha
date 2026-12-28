@@ -3,7 +3,7 @@ id: ismaeloul-hucha
 category: finance
 icon: "https://raw.githubusercontent.com/Ismaeloul/umbrel-app-store/main/ismaeloul-hucha/icon.svg"
 name: Hucha
-version: "0.2.1"
+version: "0.2.2"
 tagline: El servidor de Hucha. Lee tus bancos y lo guarda cifrado para tu iPhone
 description: >-
   La parte de servidor de Hucha. Lee tus bancos y tu tarjeta de comida cada pocas horas y guarda lo que llega
@@ -25,6 +25,9 @@ environment:
       auth key. Da a Hucha su dirección https://hucha.<tu-red>.ts.net, que solo ven tus dispositivos. Solo se usa la
       primera vez; después puedes borrarla.
 releaseNotes: >-
+  0.2.2: el icono de Umbrel abre directamente la dirección de Tailscale, sin el aviso del certificado.
+
+
   0.2.1: al abrir Hucha desde Umbrel te lleva sola a su dirección de Tailscale.
 
 
@@ -37,7 +40,9 @@ repo: https://github.com/Ismaeloul/hucha
 support: https://github.com/Ismaeloul/hucha/issues
 port: 7801
 gallery: []
-path: ""
+# Una dirección entera: Umbrel abre esta en vez de la suya, cuyo certificado no reconoce el navegador.
+# «hucha» es el nombre corto en Tailscale (TS_HOSTNAME) y desde ahí se pasa a https://hucha.<tu-red>.ts.net.
+path: "http://hucha/"
 defaultUsername: ""
 deterministicPassword: true
 submitter: Ismaeloul

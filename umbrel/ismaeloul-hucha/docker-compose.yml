@@ -50,8 +50,9 @@ services:
       TS_USERSPACE: "true"
       TS_ACCEPT_DNS: "false"
       TS_SERVE_CONFIG: "/tmp/serve.json"
+      # El puerto 80 solo manda al 443: es por donde entra el icono de Umbrel (http://hucha/).
       # Solo para tus dispositivos (serve). Nunca abierto a internet (funnel).
-      SERVE_JSON: '{"TCP":{"443":{"HTTPS":true}},"Web":{"$${TS_CERT_DOMAIN}:443":{"Handlers":{"/":{"Proxy":"http://ismaeloul-hucha_web_1:8000"}}}}}'
+      SERVE_JSON: '{"TCP":{"80":{"HTTP":true},"443":{"HTTPS":true}},"Web":{"$${TS_CERT_DOMAIN}:80":{"Handlers":{"/":{"Redirect":"https://$${TS_CERT_DOMAIN}/"}}},"$${TS_CERT_DOMAIN}:443":{"Handlers":{"/":{"Proxy":"http://ismaeloul-hucha_web_1:8000"}}}}}'
     entrypoint:
       - sh
       - -c
